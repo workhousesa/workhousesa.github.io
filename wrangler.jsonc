@@ -1,6 +1,6 @@
 // Cloudflare reads this file to run the job board service in service/jobs.js. The website itself is on GitHub Pages.
 {
-  "name": "workhouse-jobs",
+  "name": "workers-home",
   "main": "service/jobs.js",
   "compatibility_date": "2026-06-01",
   "durable_objects": { "bindings": [{ "name": "JOBS", "class_name": "JobStore" }] },

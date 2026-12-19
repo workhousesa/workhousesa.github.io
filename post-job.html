@@ -281,6 +281,9 @@
       + (jf.details.value.trim() ? '\nDetails: ' + jf.details.value.trim() : '');
     location.href = 'sms:+12108367736?&body=' + encodeURIComponent(body);
   };
+  // until text alerts are set up in the service, the employer's phone also texts us, so new jobs are not missed
+  let alertsOn = true;
+  fetch(window.JOBS_API + '/').then(r => r.json()).then(d => { alertsOn = !!d.texts; }).catch(() => {});
   jf.addEventListener('submit', async e => {
     e.preventDefault();
     const es = document.documentElement.lang === 'es';
@@ -294,7 +297,11 @@
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
         say(es ? '¡Gracias! Recibimos su trabajo. Lo revisaremos y lo publicaremos pronto.' : 'Thank you! We got your job. We will check it and post it soon.', true);
-        jf.reset();
+        if (!alertsOn) {
+          say(es ? '¡Gracias! Recibimos su trabajo. Su teléfono abrirá un mensaje para avisarnos: presione enviar.' : 'Thank you! We got your job. Your phone will open a text to let us know: press send.', true);
+          setTimeout(viaText, 1500);
+          setTimeout(() => jf.reset(), 2500);
+        } else jf.reset();
       } else if (!d.error) viaText(); // service not set up yet: send as a text message
       else say(d.error || (es ? 'No se pudo enviar. Intente otra vez o llámenos.' : 'Could not send. Please try again or call us.'), false);
     } catch (err) {
