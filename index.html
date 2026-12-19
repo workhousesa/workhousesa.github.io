@@ -2,12 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="app/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Work House">
 <title>The Work House of San Antonio · Beds for working men in San Antonio</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="The Work House of San Antonio · Beds for working men in San Antonio">
 <meta property="og:description" content="A men's dormitory helping San Antonio men get back on their feet. $20 a night, $100 a week, $329 a month. Showers, toilets, Wi-Fi and parking included. Now open under new management.">
-<meta name="theme-color" content="#1f4e5f">
+<meta name="theme-color" content="#162e51">
 <meta name="description" content="A men's dormitory in San Antonio for men working to get back on their feet. Clean beds for $20 a night, $100 a week, $329 a month. Showers, toilets and Wi-Fi included. Parking on site.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -936,5 +943,6 @@
   btn.addEventListener('click', () => setLang(document.documentElement.lang === 'es' ? 'en' : 'es'));
   try { if (localStorage.getItem('lang') === 'es') setLang('es'); } catch (e) {}
 </script>
+<script src="app.js"></script>
 </body>
 </html>
