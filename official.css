@@ -356,7 +356,7 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 @media (max-width: 980px) {
   body { padding-bottom: 0 !important; }
   .tabbar {
-    position: static !important; grid-template-columns: repeat(4, 1fr) !important; align-items: center !important;
+    position: static !important; grid-template-columns: repeat(3, 1fr) !important; align-items: center !important;
     background: #fff !important; backdrop-filter: none !important; box-shadow: none !important;
     border-top: 1px solid var(--line) !important; padding: 0 4px !important;
   }
