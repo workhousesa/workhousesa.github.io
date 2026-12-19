@@ -306,6 +306,9 @@
   .center { text-align: center; }
   .good-to-know { margin: 22px auto 0; max-width: 70ch; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; color: #4a4038; }
   .good-to-know a { color: var(--brand); font-weight: 800; }
+  .good-to-know { text-align: left; }
+  .good-to-know ul { margin: 8px 0 0; padding-left: 20px; }
+  .good-to-know li { margin: 4px 0; }
   .center .sub { margin-left: auto; margin-right: auto; max-width: 52ch; }
 
   /* Fade in while scrolling */
@@ -567,11 +570,18 @@
       <h2 data-i18n="howh">Your first night is easy</h2>
       <p class="sub" data-i18n="howsub">No long forms, no stress. Three simple steps and you're resting.</p>
       <div class="steps" style="text-align:left">
-        <div class="step"><div class="num">1</div><h3 data-i18n="s1h">Call or stop by</h3><p data-i18n="s1p">Call (210) 836-7736 or just come to 1000 Fredericksburg Rd. We'll tell you if a bed is free.</p></div>
+        <div class="step"><div class="num">1</div><h3 data-i18n="s1h">Call or stop by</h3><p data-i18n="s1p">Call (210) 836-7736 or just come to 1000 Fredericksburg Rd. We'll tell you if a bed is free. Bring a valid ID.</p></div>
         <div class="step"><div class="num">2</div><h3 data-i18n="s2h">Pick your stay</h3><p data-i18n="s2p">A night, a week or a month. Pay by card or cash, whatever works for you.</p></div>
         <div class="step"><div class="num">3</div><h3 data-i18n="s3h">Shower and rest</h3><p data-i18n="s3p">Grab a hot shower, connect to the Wi-Fi and get a good night's sleep before tomorrow's shift.</p></div>
       </div>
-      <p class="good-to-know"><b data-i18n="gtkb">Good to know:</b> <span data-i18n="gtk">We can only accept men who are able to feed, dress and wash themselves. If you or someone you know needs daily help with these, our</span> <a href="help.html#elderly" data-i18n="gtkl">help page</a> <span data-i18n="gtk2">lists places that can help find the right care.</span></p>
+      <div class="good-to-know">
+        <b data-i18n="gtkb">Before you come, please know:</b>
+        <ul>
+          <li><span data-i18n="rq1">You must have a valid ID. Bring it with you when you check in.</span></li>
+          <li><span data-i18n="gtk">You must be able to feed, dress and wash yourself. If you or someone you know needs daily help with these, our</span> <a href="help.html#elderly" data-i18n="gtkl">help page</a> <span data-i18n="gtk2">lists places that can help find the right care.</span></li>
+          <li><span data-i18n="rq2">We do not accept men with sex offenses.</span></li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -619,6 +629,8 @@
         <li data-i18n="c1">Men only</li>
         <li data-i18n="c1b">Veterans, elderly and disabled men welcome</li>
         <li data-i18n="c1c">You must be able to eat, dress and bathe on your own</li>
+        <li data-i18n="c1d">Valid ID required</li>
+        <li data-i18n="c1e">No sex offenses</li>
         <li data-i18n="c2">Stay one night or the whole month</li>
         <li data-i18n="c3">Showers, toilets and Wi-Fi included</li>
         <li data-i18n="c4">Free parking on site</li>
@@ -871,7 +883,7 @@
     call: 'Llamar',
     hello: '¡Bienvenidos! Ahora con nuevos dueños y nueva administración',
     howh: 'Su primera noche es fácil', howsub: 'Sin formularios largos, sin estrés. Tres pasos sencillos y a descansar.',
-    s1h: 'Llame o venga', s1p: 'Llame al (210) 836-7736 o venga a 1000 Fredericksburg Rd. Le diremos si hay una cama libre.',
+    s1h: 'Llame o venga', s1p: 'Llame al (210) 836-7736 o venga a 1000 Fredericksburg Rd. Le diremos si hay una cama libre. Traiga una identificación válida.',
     s2h: 'Elija su estancia', s2p: 'Una noche, una semana o un mes. Pague con tarjeta o efectivo, como le convenga.',
     s3h: 'Báñese y descanse', s3p: 'Tome una regadera caliente, conéctese al Wi-Fi y duerma bien antes del turno de mañana.',
     newh: '¡Hola San Antonio! Conozca el nuevo Work House', newp: 'Con orgullo les presentamos de nuevo The Work House of San Antonio, en 1000 Fredericksburg Rd: totalmente limpio, renovado y ahora con nuevos dueños y nueva administración. Lo que antes era un lugar difícil se ha transformado por completo en un lugar limpio, seguro y económico para hombres trabajadores de la zona.', newp2: 'Seguimos mejorando nuestros servicios y poniendo todo al día con los códigos de la ciudad.', newsign: 'Venga a ver la diferencia.',
@@ -883,7 +895,7 @@
     misq: 'Nuestro propósito es combatir la falta de vivienda entre los hombres y ayudar a evitar la separación de las familias.',
     misp2: 'No recibimos fondos del gobierno ni ninguna ayuda.',
     st1: 'hombres alojados', st2: 'fondos del gobierno', st3: 'Bienvenidos, siempre que puedan cuidarse solos', t1: 'Veteranos', t2: 'Hombres mayores', t3: 'Hombres con discapacidades', t4: 'Hombres trabajadores',
-    c1b: 'Veteranos, hombres mayores y con discapacidades son bienvenidos', c1c: 'Debe poder comer, vestirse y bañarse por sí mismo',
+    c1b: 'Veteranos, hombres mayores y con discapacidades son bienvenidos', c1c: 'Debe poder comer, vestirse y bañarse por sí mismo', c1d: 'Se requiere identificación válida', c1e: 'No se aceptan delitos sexuales',
     callnum: 'Llame al (210) 836-7736',
     portal: 'Ver disponibilidad', portalbig: 'Haga clic aquí para ver disponibilidad',
     from: 'Camas desde', anight: 'la noche',
@@ -911,7 +923,7 @@
     shareh: '¿Conoce a alguien que necesita una cama?', sharep: 'Mande esta página a un amigo o compañero de trabajo. Solo un toque.', share: 'Compartir', text: 'Mensaje de texto', copy: 'Copiar enlace',
     galh: 'Eche un vistazo por dentro', galsub: 'Totalmente limpio y renovado. Véalo usted mismo.',
     helph: '¿Necesita más ayuda? No está solo.', helpp: 'Hicimos una lista de lugares en San Antonio donde los hombres pueden hablar con un administrador de casos o trabajador social: servicios para veteranos, ayuda para hombres mayores y con discapacidades, líneas de crisis, comida, empleo y beneficios.', helpbtn: 'Ver ayuda para hombres', helplink: 'Ayuda para hombres',
-    gtkb: 'Importante:', gtk: 'Solo podemos aceptar hombres que puedan comer, vestirse y bañarse por sí mismos. Si usted o alguien que conoce necesita ayuda diaria con esto, nuestra', gtkl: 'página de ayuda', gtk2: 'tiene lugares que pueden ayudar a encontrar el cuidado adecuado.',
+    gtkb: 'Antes de venir, tenga en cuenta:', rq1: 'Debe tener una identificación válida. Tráigala cuando se registre.', rq2: 'No aceptamos hombres con delitos sexuales.', gtk: 'Debe poder comer, vestirse y bañarse por sí mismo. Si usted o alguien que conoce necesita ayuda diaria con esto, nuestra', gtkl: 'página de ayuda', gtk2: 'tiene lugares que pueden ayudar a encontrar el cuidado adecuado.',
     oreye: 'Comuníquese con nosotros', orh: '¿Quiere ayudar o trabajar con nosotros?', orp: 'No recibimos ayuda del gobierno, así que toda ayuda cuenta. Nos encantaría saber de:',
     or1: 'Voluntarios y negocios locales', or2: 'Iglesias y grupos de la comunidad', or3: 'Trabajadores sociales y administradores de casos', or4: 'Empleadores que buscan trabajadores', or5: 'Cualquier persona que quiera donar',
     fname: 'Su nombre', forg: 'Organización (si tiene)', fwhy: 'Me comunico por', w1: 'Ser voluntario', w2: 'Donar', w3: 'Colaborar (iglesia, agencia, trabajo social)', w4: 'Trabajos para nuestros hombres', w5: 'Otra cosa', fmsg: 'Mensaje', fsend: 'Enviar como mensaje de texto', orcall: 'O llámenos:',
