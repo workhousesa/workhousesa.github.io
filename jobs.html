@@ -185,7 +185,8 @@
       <a href="index.html#mission" data-i18n="m1">Our Mission</a>
       <a href="index.html#prices" data-i18n="m2">Find a Bed</a>
       <a href="help.html" data-i18n="m3">Get Help</a>
-      <a href="jobs.html" aria-current="page" data-i18n="m5">Jobs</a>
+      <a href="jobs.html" aria-current="page" data-i18n="m5">Find a Job</a>
+      <a href="post-job.html" data-i18n="m6">Post a Job</a>
       <a href="involved.html" data-i18n="m4">Get Involved</a>
     </nav>
     <div class="top-actions">
@@ -215,10 +216,6 @@
         <button class="tab" type="button" data-f="hire" aria-pressed="false"><span data-i18n="thire">Hiring</span><span class="n" id="nHire">0</span></button>
       </div>
       <div class="jobs" id="jobList"></div>
-      <div class="emp-cta">
-        <div><b data-i18n="ectah">Employers: need workers?</b> <span data-i18n="ectap">Post day work or a job hire. It's free.</span></div>
-        <a class="btn" href="post-job.html" data-i18n="ectab">Post a job</a>
-      </div>
       <p class="how-apply" data-i18n="howapply">Men of The Work House: call the number on the job, or ask at the front desk and we'll help you reach the employer.</p>
     </div>
   </section>
@@ -267,7 +264,7 @@
     }).join('') : '<div class="empty jobs-empty"><p>' + (isEs()
         ? (filter === 'all' ? 'No hay trabajos publicados en este momento. Vuelva pronto, o pregunte en la recepción.' : 'No hay trabajos de este tipo ahora mismo.')
         : (filter === 'all' ? 'No jobs posted right now. Check back soon, or ask at the front desk.' : 'No jobs of this kind right now.'))
-      + '</p><a class="act" href="post-job.html">' + (isEs() ? '¿Es empleador? Publique un trabajo' : 'Employer? Post a job') + '</a></div>';
+      + '</p></div>';
   }
   document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
     filter = t.dataset.f;
@@ -278,7 +275,7 @@
 
   const es = {
     idpriv: 'Dormitorio para hombres de operación privada. No es una agencia del gobierno.',
-    m1: 'Nuestra misión', m2: 'Buscar cama', m3: 'Obtener ayuda', m4: 'Participe', m5: 'Trabajos', donate: 'Donar',
+    m1: 'Nuestra misión', m2: 'Buscar cama', m3: 'Obtener ayuda', m4: 'Participe', m5: 'Buscar trabajo', m6: 'Publicar trabajo', donate: 'Donar',
     jh1: 'Trabajos para nuestros hombres', jlead: 'Trabajo por día y empleos estables de empleadores de San Antonio. Muchos de nuestros hombres están listos para trabajar hoy. Empleadores: publiquen un trabajo gratis.',
     jj1: 'Ver trabajos', jj2: 'Publicar un trabajo', bh: 'Trabajos disponibles',
     tall: 'Todos', tday: 'Trabajo por día', thire: 'Contratando',
