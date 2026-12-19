@@ -306,6 +306,29 @@
     html { scroll-behavior: auto; }
   }
 
+  /* Outreach */
+  .outreach { padding: 0 0 48px; }
+  .or-card {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
+    background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 36px;
+    box-shadow: 0 10px 30px rgba(120,70,20,.06);
+  }
+  .or-text h2 { margin: 0 0 10px; }
+  .or-text p { color: #4a4038; margin: 0 0 12px; }
+  .or-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .or-list li { padding-left: 28px; position: relative; font-weight: 600; }
+  .or-list li::before { content: ""; position: absolute; left: 0; top: 4px; width: 18px; height: 18px; border-radius: 50%; background: #fde9d2; box-shadow: inset 0 0 0 5px #e0892b; }
+  .or-form { display: grid; gap: 12px; background: #fff7ec; border: 1px solid #f1d6b4; border-radius: 18px; padding: 22px; }
+  .or-form label span { display: block; font-weight: 700; font-size: .92rem; margin-bottom: 4px; }
+  .or-form input, .or-form select, .or-form textarea {
+    width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #e2cfb4; border-radius: 10px; background: #fff;
+  }
+  .or-form input:focus, .or-form select:focus, .or-form textarea:focus { outline: 3px solid rgba(224,137,43,.35); border-color: var(--accent); }
+  .or-form .btn { justify-self: start; }
+  .or-alt { margin: 0; color: var(--muted); font-size: .95rem; }
+  .or-alt a { color: var(--brand); font-weight: 800; }
+  @media (max-width: 820px) { .or-card { grid-template-columns: 1fr; padding: 24px; } }
+
   /* Help band */
   .helpband { padding: 0 0 48px; }
   .help-card {
@@ -632,6 +655,41 @@
       </div>
     </div>
   </section>
+  <section class="outreach" id="outreach">
+    <div class="wrap reveal">
+      <div class="or-card">
+        <div class="or-text">
+          <p class="eyebrow" data-i18n="oreye">Reach out to us</p>
+          <h2 data-i18n="orh">Want to help or work with us?</h2>
+          <p data-i18n="orp">We receive no government assistance, so every hand helps. We'd love to hear from:</p>
+          <ul class="or-list">
+            <li data-i18n="or1">Volunteers and local businesses</li>
+            <li data-i18n="or2">Churches and community groups</li>
+            <li data-i18n="or3">Social workers and case managers</li>
+            <li data-i18n="or4">Employers looking for workers</li>
+            <li data-i18n="or5">Anyone who wants to donate</li>
+          </ul>
+        </div>
+        <form class="or-form" id="orForm">
+          <label><span data-i18n="fname">Your name</span><input name="name" required autocomplete="name"></label>
+          <label><span data-i18n="forg">Organization (if any)</span><input name="org" autocomplete="organization"></label>
+          <label><span data-i18n="fwhy">I'm reaching out about</span>
+            <select name="why">
+              <option data-i18n="w1">Volunteering</option>
+              <option data-i18n="w2">Donating</option>
+              <option data-i18n="w3">Partnering (church, agency, social work)</option>
+              <option data-i18n="w4">Jobs for our men</option>
+              <option data-i18n="w5">Something else</option>
+            </select>
+          </label>
+          <label><span data-i18n="fmsg">Message</span><textarea name="msg" rows="4" required></textarea></label>
+          <button class="btn" type="submit"><span data-i18n="fsend">Send as a text message</span></button>
+          <p class="or-alt"><span data-i18n="orcall">Or call us:</span> <a href="tel:+12108367736">(210) 836-7736</a></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
   <section class="helpband">
     <div class="wrap reveal">
       <div class="help-card">
@@ -781,6 +839,17 @@
     if (e.key === 'ArrowRight') showPhoto(lbIndex + 1);
   });
 
+  // Outreach form: opens the visitor's texting app with the message ready to send
+  document.getElementById('orForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    const sel = f.why.options[f.why.selectedIndex].textContent;
+    const body = 'Hi Work House! ' + 'I\'m ' + f.name.value.trim()
+      + (f.org.value.trim() ? ' from ' + f.org.value.trim() : '')
+      + '. About: ' + sel + '. ' + f.msg.value.trim();
+    location.href = 'sms:+12108367736?&body=' + encodeURIComponent(body);
+  });
+
   document.getElementById('year').textContent = new Date().getFullYear();
 
   const es = {
@@ -828,6 +897,9 @@
     galh: 'Eche un vistazo por dentro', galsub: 'Totalmente limpio y renovado. Véalo usted mismo.',
     helph: '¿Necesita más ayuda? No está solo.', helpp: 'Hicimos una lista de lugares en San Antonio donde los hombres pueden hablar con un administrador de casos o trabajador social: servicios para veteranos, ayuda para hombres mayores y con discapacidades, líneas de crisis, comida, empleo y beneficios.', helpbtn: 'Ver ayuda para hombres', helplink: 'Ayuda para hombres',
     gtkb: 'Importante:', gtk: 'Solo podemos aceptar hombres que puedan comer, vestirse y bañarse por sí mismos. Si usted o alguien que conoce necesita ayuda diaria con esto, nuestra', gtkl: 'página de ayuda', gtk2: 'tiene lugares que pueden ayudar a encontrar el cuidado adecuado.',
+    oreye: 'Comuníquese con nosotros', orh: '¿Quiere ayudar o trabajar con nosotros?', orp: 'No recibimos ayuda del gobierno, así que toda ayuda cuenta. Nos encantaría saber de:',
+    or1: 'Voluntarios y negocios locales', or2: 'Iglesias y grupos de la comunidad', or3: 'Trabajadores sociales y administradores de casos', or4: 'Empleadores que buscan trabajadores', or5: 'Cualquier persona que quiera donar',
+    fname: 'Su nombre', forg: 'Organización (si tiene)', fwhy: 'Me comunico por', w1: 'Ser voluntario', w2: 'Donar', w3: 'Colaborar (iglesia, agencia, trabajo social)', w4: 'Trabajos para nuestros hombres', w5: 'Otra cosa', fmsg: 'Mensaje', fsend: 'Enviar como mensaje de texto', orcall: 'O llámenos:',
     phone: 'Teléfono', address: 'Dirección · abrir en Mapas'
   };
 
