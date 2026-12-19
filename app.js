@@ -5,12 +5,12 @@
     en: { home: 'Home', beds: 'Beds', call: 'Call', jobs: 'Jobs', more: 'More', menu: 'Menu', close: 'Close',
           help: 'Get Help', help2: 'Social workers, veterans, food, crisis lines', post: 'Post a Job', post2: 'For employers',
           involved: 'Get Involved', involved2: 'Volunteer, partner, give items', donate: 'Donate', donate2: 'No government help, every gift counts',
-          mission: 'Our Mission', dir: 'Directions', dir2: '1000 Fredericksburg Rd', share: 'Share this app', lang: 'Español',
+          mission: 'Our Mission', dir: 'Directions', dir2: '1000 Fredericksburg Rd', share: 'Share this app', lang: 'Español', policy: 'Policies & privacy', policy2: 'Terms, belongings, privacy',
           install: 'Add to home screen', install2: 'Open it like an app' },
     es: { home: 'Inicio', beds: 'Camas', call: 'Llamar', jobs: 'Trabajos', more: 'Más', menu: 'Menú', close: 'Cerrar',
           help: 'Obtener ayuda', help2: 'Trabajadores sociales, veteranos, comida, crisis', post: 'Publicar trabajo', post2: 'Para empleadores',
           involved: 'Participe', involved2: 'Voluntarios, colaboradores, artículos', donate: 'Donar', donate2: 'Sin ayuda del gobierno, todo cuenta',
-          mission: 'Nuestra misión', dir: 'Cómo llegar', dir2: '1000 Fredericksburg Rd', share: 'Compartir', lang: 'English',
+          mission: 'Nuestra misión', dir: 'Cómo llegar', dir2: '1000 Fredericksburg Rd', share: 'Compartir', lang: 'English', policy: 'Reglas y privacidad', policy2: 'Términos, pertenencias, privacidad',
           install: 'Agregar a la pantalla', install2: 'Ábrala como una app' }
   };
   const I = {
@@ -28,6 +28,7 @@
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
     lang: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     install: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3"/>',
+    policy: '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[k] + '</svg>';
@@ -71,6 +72,7 @@
       + item('involved', 'involved.html', t.involved2)
       + item('mission', 'index.html#mission')
       + item('dir', 'https://www.google.com/maps/dir/?api=1&destination=1000+Fredericksburg+Rd,+San+Antonio,+TX+78201', t.dir2, ' target="_blank" rel="noopener"')
+      + item('policy', 'policies.html', t.policy2)
       + item('share', '#share', '', ' data-share')
       + item('lang', '#', '', ' data-lang')
       + (!standalone && deferredInstall ? item('install', '#', t.install2, ' data-install') : '')

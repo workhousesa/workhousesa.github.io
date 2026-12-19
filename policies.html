@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="app/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Work House">
+<title>Policies, Terms &amp; Privacy · The Work House of San Antonio</title>
+<meta name="description" content="Terms of stay, property policy, privacy policy and website terms for The Work House of San Antonio.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Policies, Terms &amp; Privacy · The Work House of San Antonio">
+<meta property="og:description" content="Terms of stay, property policy, privacy and website terms.">
+<meta name="theme-color" content="#162e51">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700;900&family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1d2327; --muted: #5b6670; --paper: #fbf5ec; --card: #fff;
+    --brand: #1f4e5f; --accent: #e0892b; --line: #efe3d2; --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--paper); line-height: 1.55; }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header.top { position: sticky; top: 0; z-index: 10; background: var(--brand); color: #fff; }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; }
+  .logo { font-weight: 800; font-size: 1.2rem; text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .logo svg { width: 28px; height: 28px; }
+  .logo-sub { font-weight: 600; opacity: .8; font-size: .85rem; }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .lang { font-family: inherit; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 6px 12px; font-size: .9rem; cursor: pointer; text-decoration: none; }
+  .lang:hover { background: rgba(255,255,255,.12); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: #1d1206; font-weight: 800; text-decoration: none; border-radius: 999px; padding: 12px 22px; border: 0; font: inherit; font-weight: 800; cursor: pointer; transition: transform .15s ease; }
+  .btn:hover { transform: translateY(-2px); }
+  .btn.small { padding: 7px 14px; font-size: .95rem; }
+  .btn.white { background: #fff; color: var(--brand); }
+
+  .hero { color: #fff; padding: 48px 0 56px;
+    background: radial-gradient(ellipse 70% 70% at 90% 100%, rgba(255,170,90,.5), transparent 70%), linear-gradient(170deg, #1f4e5f, #2c5a6a 55%, #7a5a4a 90%); }
+  .hero h1 { font-weight: 900; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; margin: 0 0 12px; }
+  .hero p { font-size: 1.15rem; max-width: 60ch; margin: 0; opacity: .95; }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .jump a { text-decoration: none; background: rgba(0,0,0,.2); padding: 7px 14px; border-radius: 999px; font-weight: 700; font-size: .92rem; }
+  .jump a:hover { background: rgba(0,0,0,.32); }
+
+  .urgent { margin-top: -26px; }
+  .urgent-card { background: #fff; border: 2px solid #e2574c; border-radius: var(--radius); padding: 22px 24px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+  .urgent-card h2 { margin: 0 0 12px; color: #b3362c; font-size: 1.3rem; }
+  .urgent-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .ucall { display: block; text-decoration: none; background: #fdf0ee; border-radius: 14px; padding: 14px 16px; }
+  .ucall b { display: block; font-size: 1.6rem; font-weight: 900; color: #b3362c; line-height: 1.1; }
+  .ucall span { font-size: .93rem; color: #4a3330; }
+
+  section.group { padding: 40px 0 8px; scroll-margin-top: 70px; }
+  .group h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: clamp(1.4rem, 3vw, 1.8rem); line-height: 1.2; }
+  .group h2 .gi { width: 44px; height: 44px; border-radius: 12px; background: #fde9d2; color: #b8562b; display: grid; place-items: center; flex: none; }
+  .group h2 .gi svg { width: 24px; height: 24px; }
+  .group .sub { color: var(--muted); margin: 0 0 18px; }
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .org { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; }
+  .org h3 { margin: 0 0 4px; font-size: 1.15rem; color: var(--brand); }
+  .org .what { margin: 0 0 12px; color: #4a4038; }
+  .badge { display: inline-block; background: #e8f0f2; color: var(--brand); font-size: .8rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; margin: 0 6px 10px 0; }
+  .badge.sw { background: #fde9d2; color: #8f3f1d; }
+  .org dl { margin: 0 0 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: .95rem; }
+  .org dt { color: var(--muted); font-weight: 700; }
+  .org dd { margin: 0; }
+  .org .acts { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+  .act { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 800; font-size: .92rem; border-radius: 999px; padding: 8px 14px; background: var(--accent); color: #1d1206; }
+  .act.alt { background: #fff; color: var(--brand); border: 1px solid var(--line); }
+  .act svg { width: 16px; height: 16px; }
+
+  .ours { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .ours-col { background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--accent); border-radius: var(--radius); padding: 20px 22px; }
+  .ours-h { margin: 0 0 12px; font-size: 1.1rem; color: var(--brand); }
+  .swk { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .swk:first-child { border-top: 0; padding-top: 0; }
+  .swk .av { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 900; }
+  .swk b { display: block; font-size: 1.05rem; }
+  .swk .role { color: #b8562b; font-weight: 700; font-size: .9rem; }
+  .swk p { margin: 4px 0 8px; color: #4a4038; font-size: .95rem; }
+  .up { padding: 12px 0; border-top: 1px solid var(--line); }
+  .up:first-child { border-top: 0; padding-top: 0; }
+  .up time { display: inline-block; background: #fde9d2; color: #8f3f1d; font-weight: 800; font-size: .8rem; padding: 2px 10px; border-radius: 999px; }
+  .up b { display: block; margin: 6px 0 2px; font-size: 1.05rem; }
+  .up p { margin: 0; color: #4a4038; }
+  .empty { background: #fff7ec; border: 2px dashed #f1c48e; border-radius: 14px; padding: 18px; text-align: center; color: #8f3f1d; }
+  .empty p { margin: 0 0 10px; }
+  @media (max-width: 820px) { .ours { grid-template-columns: 1fr; } }
+  .note { margin: 40px 0 0; background: #fff7ec; border: 1px solid #f1d6b4; border-radius: var(--radius); padding: 20px 22px; color: #4a4038; }
+  .back { background: var(--brand); color: #fff; border-radius: 22px; padding: 32px; margin: 32px 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+  .back h2 { margin: 0 0 4px; }
+  .back p { margin: 0; opacity: .9; }
+  footer { padding: 28px 0 40px; color: var(--muted); font-size: .9rem; text-align: center; }
+
+  @media (max-width: 820px) {
+    .urgent-grid, .cards { grid-template-columns: 1fr; }
+    .logo-sub { display: none; }
+  }
+  .pol { max-width: 820px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+  .toc a { text-decoration: none; font-weight: 700; background: #e7f2f5; color: #162e51; padding: 7px 12px; border-radius: 8px; }
+  .pol section { padding: 28px 0 8px; scroll-margin-top: 90px; border-top: 1px solid var(--line); }
+  .pol section:first-of-type { border-top: 0; }
+  .pol h2 { margin: 0 0 12px; font-size: 1.5rem; }
+  .pol h3 { margin: 18px 0 6px; font-size: 1.1rem; color: #162e51; }
+  .pol p, .pol li { color: #333; }
+  .pol ul { padding-left: 22px; }
+  .pol li { margin: 6px 0; }
+  .callout { background: #faf3d1; border-left: 8px solid #ffbe2e; border-radius: 8px; padding: 16px 18px; margin: 12px 0; }
+  .callout b { display: block; font-size: 1.15rem; margin-bottom: 4px; }
+  .updated { color: var(--muted); font-size: .92rem; }
+</style>
+<link rel="stylesheet" href="official.css">
+</head>
+<body class="helppage">
+
+<div class="idstrip"><div class="wrap">
+  <span><span data-i18n="idpriv">Privately operated men's dormitory. Not a government agency.</span></span>
+  <span class="util">
+    <a href="tel:+12108367736">(210) 836-7736</a>
+    <button class="util-lang" id="lang" type="button" aria-label="Cambiar a español">Español</button>
+  </span>
+</div></div>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+      <span>The Work House <small class="logo-sub">of San Antonio</small></span>
+    </a>
+    <nav class="menu" aria-label="Main">
+      <a href="index.html#mission" data-i18n="m1">Our Mission</a>
+      <a href="index.html#prices" data-i18n="m2">Find a Bed</a>
+      <a href="help.html" data-i18n="m3">Get Help</a>
+      <a href="jobs.html" data-i18n="m5">Find a Job</a>
+      <a href="post-job.html" data-i18n="m6">Post a Job</a>
+      <a href="involved.html" data-i18n="m4">Get Involved</a>
+    </nav>
+    <div class="top-actions">
+      <a class="btn small donate" href="involved.html?why=donate#reach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <h1 data-i18n="ph1">Policies, terms &amp; privacy</h1>
+      <p data-i18n="plead">The rules for staying at The Work House, what happens to belongings left behind, and how this website handles your information.</p>
+    </div>
+  </section>
+
+  <div class="wrap pol">
+    <p class="updated" style="margin-top:28px"><span data-i18n="upd">Last updated:</span> December 19, 2026</p>
+    <nav class="toc" aria-label="On this page">
+      <a href="#stay" data-i18n="t1">Terms of stay</a>
+      <a href="#property" data-i18n="t2">Belongings left behind</a>
+      <a href="#privacy" data-i18n="t3">Privacy policy</a>
+      <a href="#website" data-i18n="t4">Website terms</a>
+      <a href="#jobsterms" data-i18n="t5">Job board</a>
+      <a href="#contact" data-i18n="t6">Contact</a>
+    </nav>
+
+    <section id="stay">
+      <h2 data-i18n="s1h">Terms of stay</h2>
+      <p data-i18n="s1p">The Work House of San Antonio is a privately operated men's dormitory at 1000 Fredericksburg Rd, San Antonio, TX 78201. It is not a government agency, a shelter run by the city, or a care facility. By staying with us, you agree to these terms.</p>
+      <h3 data-i18n="s1a">Who can stay</h3>
+      <ul>
+        <li data-i18n="s1a1">Men only.</li>
+        <li data-i18n="s1a2">You must show a valid ID when you check in.</li>
+        <li data-i18n="s1a3">You must be able to feed, dress and wash yourself. We do not provide nursing or personal care.</li>
+        <li data-i18n="s1a4">We do not accept men with sex offenses.</li>
+      </ul>
+      <h3 data-i18n="s1b">Rates and payment</h3>
+      <ul>
+        <li data-i18n="s1b1">$20 a night, $100 a week, or $329 a month. Showers, toilets and Wi-Fi are included.</li>
+        <li data-i18n="s1b2">We accept card or cash.</li>
+        <li data-i18n="s1b3">A bed is yours for the time you have paid for. Rates may change; the rate posted when you pay is the rate you pay.</li>
+      </ul>
+      <h3 data-i18n="s1c">Living here</h3>
+      <ul>
+        <li data-i18n="s1c1">Respect the other men, the staff and the property.</li>
+        <li data-i18n="s1c2">Follow the house rules posted at The Work House and any instructions from staff.</li>
+        <li data-i18n="s1c3">We may end a stay if these terms or the house rules are broken.</li>
+      </ul>
+      <div class="callout"><b data-i18n="polb">Police will be called.</b><span data-i18n="polp">We call the police for any illegal activity, violence or threats, weapons, drugs, theft, or trespassing on the property.</span></div>
+    </section>
+
+    <section id="property">
+      <h2 data-i18n="s2h">Belongings left behind</h2>
+      <div class="callout"><b data-i18n="s2cb">We hold belongings for 24 hours only.</b><span data-i18n="s2c">If you leave or your stay ends, any belongings you leave behind will be held for 24 hours. After 24 hours, items that have not been picked up may be thrown away or donated.</span></div>
+      <ul>
+        <li data-i18n="s2a">To pick up your things within the 24 hours, call (210) 836-7736 or come to the front desk.</li>
+        <li data-i18n="s2b">Please keep valuables, medicine and important papers with you. The Work House is not responsible for lost, stolen or damaged items.</li>
+      </ul>
+    </section>
+
+    <section id="privacy">
+      <h2 data-i18n="s3h">Privacy policy</h2>
+      <p data-i18n="s3p">We keep this website simple, and we collect as little as possible.</p>
+      <h3 data-i18n="s3a">What this website collects</h3>
+      <ul>
+        <li data-i18n="s3a1">No accounts, no sign-up, and no ads. We do not use tracking or analytics on this website.</li>
+        <li data-i18n="s3a2">The forms on this website (Get Involved and Post a Job) do not send anything to a server. When you press send, your own phone opens a text message to (210) 836-7736 with the words you typed. Nothing is sent until you send that text yourself.</li>
+        <li data-i18n="s3a3">Your browser remembers your language choice (English or Spanish) on your own device.</li>
+        <li data-i18n="s3a4">If you add this website to your home screen, your phone saves copies of the pages so they open without signal. You can clear them in your browser settings.</li>
+      </ul>
+      <h3 data-i18n="s3b">Other companies</h3>
+      <ul>
+        <li data-i18n="s3b1">The map on our home page and the Directions buttons use Google Maps. The text fonts are loaded from Google Fonts. Google may receive basic information such as your device's internet address when these load. See Google's privacy policy at policies.google.com/privacy.</li>
+        <li data-i18n="s3b2">The website is hosted by GitHub Pages, which may keep standard server logs.</li>
+        <li data-i18n="s3b3">Share buttons (WhatsApp, Facebook, text) open those services. Their own privacy policies apply there.</li>
+      </ul>
+      <h3 data-i18n="s3c">Information you give us</h3>
+      <ul>
+        <li data-i18n="s3c1">When you text or call us, we use what you send only to answer you, arrange your stay, or post a job you asked us to post.</li>
+        <li data-i18n="s3c2">We do not sell your information.</li>
+        <li data-i18n="s3c3">Job posts include the contact phone number the employer gives us, because it is shown on the job board for job seekers to call.</li>
+        <li data-i18n="s3c4">For the privacy of the men who stay here, we do not confirm who is or is not staying at The Work House to callers or visitors.</li>
+      </ul>
+      <p data-i18n="s3d">This website is not meant for children under 13, and we do not knowingly collect information from them.</p>
+    </section>
+
+    <section id="website">
+      <h2 data-i18n="s4h">Website terms</h2>
+      <ul>
+        <li data-i18n="s4a">We work to keep prices, hours and information on this website correct, but they may change without notice. Call us to confirm before you come.</li>
+        <li data-i18n="s4b">The Get Help page lists other organizations to help you find services. The Work House is not part of those organizations and cannot promise their services, hours or phone numbers. Call them before you go.</li>
+        <li data-i18n="s4c">Nothing on this website is legal, medical or financial advice. In an emergency, call 911. For a mental health crisis, call or text 988.</li>
+        <li data-i18n="s4d">The words, pictures and design of this website belong to The Work House of San Antonio. Please share links to it freely.</li>
+        <li data-i18n="s4e">These terms are governed by the laws of the State of Texas.</li>
+      </ul>
+    </section>
+
+    <section id="jobsterms">
+      <h2 data-i18n="s5h">Job board</h2>
+      <ul>
+        <li data-i18n="s5a">The Work House is not an employer, staffing agency or employment agency. We post jobs as a free community service.</li>
+        <li data-i18n="s5b">Employers are responsible for their own jobs, pay, safety and following the law, including paying at least the minimum wage and paying on time.</li>
+        <li data-i18n="s5c">We may refuse or remove any job post at any time.</li>
+        <li data-i18n="s5d">Job seekers: never pay money to get a job, and tell staff if a job seems unsafe or not real.</li>
+      </ul>
+    </section>
+
+    <section id="contact">
+      <h2 data-i18n="s6h">Contact</h2>
+      <p data-i18n="s6p">Questions about these policies? Call (210) 836-7736 or visit us at 1000 Fredericksburg Rd, San Antonio, TX 78201.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="policies.html#privacy" data-i18n="fpriv">Privacy</a> · <a href="policies.html#stay" data-i18n="fterms">Terms</a> · <a href="policies.html#property" data-i18n="fprop">Property policy</a></div>
+</footer>
+
+<script>
+  document.getElementById('year').textContent = new Date().getFullYear();
+  const es = {
+    fpriv: 'Privacidad', fterms: 'Términos', fprop: 'Pertenencias',
+    idpriv: 'Dormitorio para hombres de operación privada. No es una agencia del gobierno.',
+    m1: 'Nuestra misión', m2: 'Buscar cama', m3: 'Obtener ayuda', m4: 'Participe', m5: 'Buscar trabajo', m6: 'Publicar trabajo', donate: 'Donar',
+    ph1: 'Reglas, términos y privacidad', plead: 'Las reglas para quedarse en The Work House, qué pasa con las pertenencias que se dejan, y cómo este sitio maneja su información.',
+    upd: 'Última actualización:', t1: 'Términos de estancia', t2: 'Pertenencias olvidadas', t3: 'Privacidad', t4: 'Términos del sitio', t5: 'Lista de trabajos', t6: 'Contacto',
+    s1h: 'Términos de estancia', s1p: 'The Work House of San Antonio es un dormitorio para hombres de operación privada en 1000 Fredericksburg Rd, San Antonio, TX 78201. No es una agencia del gobierno, ni un albergue de la ciudad, ni un centro de cuidado. Al quedarse con nosotros, usted acepta estos términos.',
+    s1a: 'Quién se puede quedar', s1a1: 'Solo hombres.', s1a2: 'Debe mostrar una identificación válida al registrarse.', s1a3: 'Debe poder comer, vestirse y bañarse por sí mismo. No damos cuidado de enfermería ni personal.', s1a4: 'No aceptamos hombres con delitos sexuales.',
+    s1b: 'Precios y pago', s1b1: '$20 la noche, $100 la semana o $329 al mes. Incluye regaderas, baños y Wi-Fi.', s1b2: 'Aceptamos tarjeta o efectivo.', s1b3: 'La cama es suya por el tiempo que haya pagado. Los precios pueden cambiar; usted paga el precio publicado cuando paga.',
+    s1c: 'Vivir aquí', s1c1: 'Respete a los demás hombres, al personal y la propiedad.', s1c2: 'Siga las reglas de la casa publicadas en The Work House y las instrucciones del personal.', s1c3: 'Podemos terminar una estancia si no se cumplen estos términos o las reglas de la casa.',
+    polb: 'Se llamará a la policía.', polp: 'Llamamos a la policía por cualquier actividad ilegal, violencia o amenazas, armas, drogas, robo o entrada sin permiso a la propiedad.',
+    s2h: 'Pertenencias olvidadas', s2cb: 'Guardamos las pertenencias solo por 24 horas.', s2c: 'Si usted se va o termina su estancia, las pertenencias que deje se guardarán por 24 horas. Después de 24 horas, lo que no se haya recogido se podrá tirar o donar.',
+    s2a: 'Para recoger sus cosas dentro de las 24 horas, llame al (210) 836-7736 o venga a la recepción.', s2b: 'Mantenga consigo sus objetos de valor, medicinas y documentos importantes. The Work House no se hace responsable por artículos perdidos, robados o dañados.',
+    s3h: 'Política de privacidad', s3p: 'Mantenemos este sitio sencillo y recopilamos lo menos posible.',
+    s3a: 'Lo que recopila este sitio', s3a1: 'No hay cuentas, registros ni anuncios. No usamos rastreo ni análisis en este sitio.', s3a2: 'Los formularios de este sitio (Participe y Publicar trabajo) no envían nada a un servidor. Al presionar enviar, su propio teléfono abre un mensaje de texto al (210) 836-7736 con lo que escribió. No se envía nada hasta que usted mismo mande ese mensaje.', s3a3: 'Su navegador recuerda su idioma (inglés o español) en su propio dispositivo.', s3a4: 'Si agrega este sitio a su pantalla de inicio, su teléfono guarda copias de las páginas para abrirlas sin señal. Puede borrarlas en la configuración del navegador.',
+    s3b: 'Otras compañías', s3b1: 'El mapa de la página principal y los botones de Cómo llegar usan Google Maps. Las letras se cargan de Google Fonts. Google puede recibir información básica, como la dirección de internet de su dispositivo, cuando se cargan. Vea la política de privacidad de Google en policies.google.com/privacy.', s3b2: 'El sitio está alojado en GitHub Pages, que puede guardar registros normales del servidor.', s3b3: 'Los botones para compartir (WhatsApp, Facebook, texto) abren esos servicios. Allí se aplican sus propias políticas de privacidad.',
+    s3c: 'Información que usted nos da', s3c1: 'Cuando nos manda un texto o nos llama, usamos lo que envía solo para contestarle, organizar su estancia o publicar un trabajo que nos pidió publicar.', s3c2: 'No vendemos su información.', s3c3: 'Los trabajos publicados incluyen el teléfono de contacto que nos da el empleador, porque se muestra en la lista para que llamen quienes buscan trabajo.', s3c4: 'Para proteger la privacidad de los hombres que se quedan aquí, no confirmamos quién se queda o no en The Work House a quienes llaman o visitan.',
+    s3d: 'Este sitio no está dirigido a menores de 13 años y no recopilamos a sabiendas información de ellos.',
+    s4h: 'Términos del sitio', s4a: 'Procuramos que los precios, horarios e información de este sitio sean correctos, pero pueden cambiar sin aviso. Llámenos para confirmar antes de venir.', s4b: 'La página de Ayuda menciona otras organizaciones para ayudarle a encontrar servicios. The Work House no forma parte de esas organizaciones y no puede garantizar sus servicios, horarios o teléfonos. Llámeles antes de ir.', s4c: 'Nada en este sitio es consejo legal, médico ni financiero. En una emergencia, llame al 911. Para una crisis de salud mental, llame o mande texto al 988.', s4d: 'Los textos, imágenes y diseño de este sitio pertenecen a The Work House of San Antonio. Comparta los enlaces libremente.', s4e: 'Estos términos se rigen por las leyes del Estado de Texas.',
+    s5h: 'Lista de trabajos', s5a: 'The Work House no es empleador, agencia de personal ni agencia de empleo. Publicamos trabajos como un servicio gratuito a la comunidad.', s5b: 'Los empleadores son responsables de sus trabajos, pago, seguridad y de cumplir la ley, incluido pagar al menos el salario mínimo y pagar a tiempo.', s5c: 'Podemos rechazar o quitar cualquier trabajo en cualquier momento.', s5d: 'Quienes buscan trabajo: nunca paguen dinero para conseguir un trabajo, y avisen al personal si un trabajo parece peligroso o falso.',
+    s6h: 'Contacto', s6p: '¿Preguntas sobre estas reglas? Llame al (210) 836-7736 o visítenos en 1000 Fredericksburg Rd, San Antonio, TX 78201.',
+    pol: 'Reglas y privacidad'
+  };
+  const nodes = document.querySelectorAll('[data-i18n]');
+  const en = {};
+  nodes.forEach(n => { en[n.dataset.i18n] = n.innerHTML; });
+  const btn = document.getElementById('lang');
+  function setLang(lang) {
+    nodes.forEach(n => {
+      const k = n.dataset.i18n;
+      if (lang === 'es' && es[k]) n.textContent = es[k];
+      else if (lang !== 'es') n.innerHTML = en[k];
+    });
+    document.documentElement.lang = lang;
+    btn.textContent = lang === 'es' ? 'English' : 'Español';
+    btn.setAttribute('aria-label', lang === 'es' ? 'Switch to English' : 'Cambiar a español');
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+  }
+  btn.addEventListener('click', () => setLang(document.documentElement.lang === 'es' ? 'en' : 'es'));
+  try { if (localStorage.getItem('lang') === 'es') setLang('es'); } catch (e) {}
+</script>
+<script src="app.js"></script>
+</body>
+</html>

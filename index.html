@@ -614,6 +614,8 @@
           <li><span data-i18n="rq1">You must have a valid ID. Bring it with you when you check in.</span></li>
           <li><span data-i18n="gtk">You must be able to feed, dress and wash yourself. If you or someone you know needs daily help with these, our</span> <a href="help.html#elderly" data-i18n="gtkl">help page</a> <span data-i18n="gtk2">lists places that can help find the right care.</span></li>
           <li><span data-i18n="rq2">We do not accept men with sex offenses.</span></li>
+          <li><span data-i18n="rq3">If you leave, we hold your belongings for 24 hours only.</span></li>
+          <li><span data-i18n="rq4">Police will be called for illegal activity, violence or threats.</span> <a href="policies.html#stay" data-i18n="rqmore">Read all policies</a></li>
         </ul>
       </div>
     </div>
@@ -762,7 +764,7 @@
 </main>
 
 <footer>
-  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="help.html" data-i18n="helplink">Help for men</a></div>
+  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="help.html" data-i18n="helplink">Help for men</a> · <a href="policies.html#privacy" data-i18n="fpriv">Privacy</a> · <a href="policies.html#stay" data-i18n="fterms">Terms</a> · <a href="policies.html#property" data-i18n="fprop">Property policy</a></div>
 </footer>
 
 <a class="btn callbar" href="tel:+12108367736" data-i18n="callnum">Call (210) 836-7736</a>
@@ -869,6 +871,7 @@
   document.getElementById('year').textContent = new Date().getFullYear();
 
   const es = {
+    fpriv: 'Privacidad', fterms: 'Términos', fprop: 'Pertenencias',
     call: 'Llamar',
     hello: '¡Bienvenidos! Ahora con nuevos dueños y nueva administración',
     howh: 'Su primera noche es fácil', howsub: 'Sin formularios largos, sin estrés. Tres pasos sencillos y a descansar.',
@@ -912,7 +915,7 @@
     shareh: '¿Conoce a alguien que necesita una cama?', sharep: 'Mande esta página a un amigo o compañero de trabajo. Solo un toque.', share: 'Compartir', text: 'Mensaje de texto', copy: 'Copiar enlace',
     galh: 'Eche un vistazo por dentro', galsub: 'Totalmente limpio y renovado. Véalo usted mismo.',
     helph: '¿Necesita más ayuda? No está solo.', helpp: 'Hicimos una lista de lugares en San Antonio donde los hombres pueden hablar con un administrador de casos o trabajador social: servicios para veteranos, ayuda para hombres mayores y con discapacidades, líneas de crisis, comida, empleo y beneficios.', helpbtn: 'Ver ayuda para hombres', helplink: 'Ayuda para hombres',
-    gtkb: 'Antes de venir, tenga en cuenta:', rq1: 'Debe tener una identificación válida. Tráigala cuando se registre.', rq2: 'No aceptamos hombres con delitos sexuales.', gtk: 'Debe poder comer, vestirse y bañarse por sí mismo. Si usted o alguien que conoce necesita ayuda diaria con esto, nuestra', gtkl: 'página de ayuda', gtk2: 'tiene lugares que pueden ayudar a encontrar el cuidado adecuado.',
+    gtkb: 'Antes de venir, tenga en cuenta:', rq1: 'Debe tener una identificación válida. Tráigala cuando se registre.', rq2: 'No aceptamos hombres con delitos sexuales.', rq3: 'Si se va, guardamos sus pertenencias solo por 24 horas.', rq4: 'Se llamará a la policía por actividad ilegal, violencia o amenazas.', rqmore: 'Ver todas las reglas', gtk: 'Debe poder comer, vestirse y bañarse por sí mismo. Si usted o alguien que conoce necesita ayuda diaria con esto, nuestra', gtkl: 'página de ayuda', gtk2: 'tiene lugares que pueden ayudar a encontrar el cuidado adecuado.',
     oreye: 'Comuníquese con nosotros', orh: '¿Quiere ayudar o trabajar con nosotros?', orp: 'No recibimos ayuda del gobierno, así que toda ayuda cuenta. Nos encantaría saber de:',
     or1: 'Voluntarios y negocios locales', or2: 'Iglesias y grupos de la comunidad', or3: 'Trabajadores sociales y administradores de casos', or4: 'Empleadores que buscan trabajadores', or5: 'Cualquier persona que quiera donar',
     fname: 'Su nombre', forg: 'Organización (si tiene)', fwhy: 'Me comunico por', w1: 'Ser voluntario', w2: 'Donar', w3: 'Colaborar (iglesia, agencia, trabajo social)', w4: 'Trabajos para nuestros hombres', w5: 'Otra cosa', fmsg: 'Mensaje', fsend: 'Enviar como mensaje de texto', orcall: 'O llámenos:',
