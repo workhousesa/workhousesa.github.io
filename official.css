@@ -367,3 +367,7 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
   footer { padding-bottom: 28px !important; }
 }
 @media (max-width: 360px) { .tab-i span { font-size: .78rem; } .tab-i svg { display: none; } }
+@media (max-width: 600px) {
+  /* rows: [Check availability][Post a job]  then  [Directions][Prices] */
+  .hero .cta .btn.ghost { flex: 1 1 calc(50% - 6px) !important; padding: 14px 8px; }
+}
