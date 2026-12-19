@@ -41,7 +41,8 @@
   bar.className = 'tabbar'; bar.setAttribute('aria-label', 'App');
   const sheet = document.createElement('div');
   sheet.className = 'sheet'; sheet.hidden = true;
-  document.body.append(bar, sheet);
+  (document.querySelector('header.top') || document.body).append(bar);
+  document.body.append(sheet);
 
   function active(tab) {
     if (tab === 'home') return onHome && location.hash !== '#prices';
@@ -59,7 +60,7 @@
   }
   function render() {
     const t = L();
-    bar.innerHTML = tab('home', 'index.html') + tab('beds', 'index.html#prices') + tab('call', TEL, ' tab-call') + tab('jobs', 'jobs.html') + tab('more', '#more');
+    bar.innerHTML = tab('home', 'index.html') + tab('beds', 'index.html#prices') + tab('jobs', 'jobs.html') + tab('more', '#more');
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     sheet.innerHTML = '<div class="sh-back" data-close></div><div class="sh-panel" role="dialog" aria-modal="true" aria-label="' + t.menu + '">'
       + '<div class="sh-grip"></div><div class="sh-head"><b>' + t.menu + '</b><button type="button" class="sh-x" data-close aria-label="' + t.close + '">' + svg('close') + '</button></div>'

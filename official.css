@@ -351,3 +351,19 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
   .mob-prices { display: inline-flex !important; }
   .hero .cta .portal, .hero .cta .mob-prices { flex: 1 1 calc(50% - 6px) !important; padding: 14px 8px; }
 }
+
+/* Tabs live in the top navigation on phones and tablets (no bottom dock) */
+@media (max-width: 980px) {
+  body { padding-bottom: 0 !important; }
+  .tabbar {
+    position: static !important; grid-template-columns: repeat(4, 1fr) !important; align-items: center !important;
+    background: #fff !important; backdrop-filter: none !important; box-shadow: none !important;
+    border-top: 1px solid var(--line) !important; padding: 0 4px !important;
+  }
+  .tab-i { flex-direction: row !important; justify-content: center !important; gap: 6px !important;
+    min-height: 44px !important; padding: 0 !important; font-size: .85rem !important; border-bottom: 3px solid transparent; }
+  .tab-i svg { width: 20px !important; height: 20px !important; }
+  .tab-i.on { border-bottom-color: var(--primary); }
+  footer { padding-bottom: 28px !important; }
+}
+@media (max-width: 360px) { .tab-i span { font-size: .78rem; } .tab-i svg { display: none; } }
