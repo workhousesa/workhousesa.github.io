@@ -344,3 +344,10 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
   .helppage .hero { padding: 28px 0 32px !important; }
   .helppage .hero h1 { font-size: 1.9rem; }
 }
+
+/* Prices button next to Check availability (phones only) */
+.mob-prices { display: none !important; }
+@media (max-width: 600px) {
+  .mob-prices { display: inline-flex !important; }
+  .hero .cta .portal, .hero .cta .mob-prices { flex: 1 1 calc(50% - 6px) !important; padding: 14px 8px; }
+}
