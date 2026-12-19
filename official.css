@@ -323,3 +323,24 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 @media (max-width: 600px) {
   .hero .cta .btn { flex: 1 1 100%; justify-content: center; padding: 14px; font-size: 1.05rem; }
 }
+
+/* ============ Forms on phones ============ */
+@media (max-width: 600px) {
+  .or-card { padding: 0 !important; border: 0 !important; background: none !important; gap: 16px; }
+  .or-text h2 { font-size: 1.4rem; }
+  .or-text .act { display: none; }                 /* the Call button is in the tab bar */
+  .or-form { padding: 18px 16px !important; border-radius: 14px !important; gap: 14px; }
+  .or-form input, .or-form select, .or-form textarea {
+    font-size: 16px;                               /* stops iPhone from zooming in */
+    min-height: 48px; border-radius: 10px; padding: 12px;
+  }
+  .or-form textarea { min-height: 110px; }
+  .or-form .row2 { grid-template-columns: 1fr !important; gap: 14px; }
+  .radio-row label { justify-content: center; min-height: 48px; border-radius: 10px; }
+  .radio-row label:has(input:checked) { border: 2px solid var(--primary); background: #e7f2f5; }
+  .or-form .btn { width: 100%; justify-content: center; padding: 15px; font-size: 1.05rem; }
+  .or-alt { text-align: center; }
+  #post, #reach { padding-top: 20px !important; }
+  .helppage .hero { padding: 28px 0 32px !important; }
+  .helppage .hero h1 { font-size: 1.9rem; }
+}
