@@ -174,6 +174,10 @@
   .steps3 > div { display: flex; gap: 12px; align-items: flex-start; background: #f0f0f0; border-radius: 8px; padding: 16px 18px; }
   .steps3 b { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #005ea2; color: #fff; display: grid; place-items: center; }
   @media (max-width: 820px) { .steps3 { grid-template-columns: 1fr; } }
+  .hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }
+  .form-msg { margin: 0; padding: 14px 16px; border-radius: 8px; font-weight: 700; }
+  .form-msg.ok { background: #ecf3ec; border-left: 8px solid #00a91c; color: #154c21; }
+  .form-msg.err { background: #f4e3db; border-left: 8px solid #b50909; color: #6f3331; }
 </style>
 <link rel="stylesheet" href="official.css">
 </head>
@@ -223,7 +227,7 @@
         <div class="or-text">
           <p class="eyebrow" data-i18n="peye">For employers</p>
           <h2 data-i18n="ph">Tell us about the job</h2>
-          <p data-i18n="pp">Day work or a job hire? Fill this in and press send. We'll post it on our job board.</p>
+          <p data-i18n="pp">Day work or a job hire? Fill this in and press send. We'll check it and post it on our job board.</p>
           <p data-i18n="pp2">Posting is free. Please pay fairly and on time.</p>
           <a class="act" href="tel:+12108367736">(210) 836-7736</a>
         </div>
@@ -244,7 +248,9 @@
             <label><span data-i18n="fwhere">Where</span><input name="where" required></label>
           </div>
           <label><span data-i18n="fdet">Details</span><textarea name="details" rows="3"></textarea></label>
-          <button class="btn" type="submit"><span data-i18n="fsendjob">Send job as a text message</span></button>
+          <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+          <p class="form-msg" id="jobMsg" role="status" hidden></p>
+          <button class="btn" type="submit" id="jobSend"><span data-i18n="fsendjob">Send job</span></button>
           <p class="or-alt"><span data-i18n="orcall">Or call us:</span> <a href="tel:+12108367736">(210) 836-7736</a></p>
         </form>
       </div>
@@ -253,7 +259,7 @@
 </main>
 
 <footer>
-  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="policies.html#privacy" data-i18n="fpriv">Privacy</a> · <a href="policies.html#stay" data-i18n="fterms">Terms</a> · <a href="policies.html#property" data-i18n="fprop">Property policy</a></div>
+  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="policies.html#privacy" data-i18n="fpriv">Privacy</a> · <a href="policies.html#stay" data-i18n="fterms">Terms</a> · <a href="policies.html#property" data-i18n="fprop">Property policy</a> · <a href="staff.html" data-i18n="fstaff">Staff login</a></div>
 </footer>
 
 <script>
@@ -262,8 +268,9 @@
   const esc = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pick = (en, es) => esc(isEs() && es ? es : en);
   const jf = document.getElementById('jobForm');
-  jf.addEventListener('submit', e => {
-    e.preventDefault();
+  const msg = document.getElementById('jobMsg'), sendBtn = document.getElementById('jobSend');
+  const say = (text, ok) => { msg.textContent = text; msg.className = 'form-msg ' + (ok ? 'ok' : 'err'); msg.hidden = false; };
+  const viaText = () => {
     const kind = jf.kind.value === 'day' ? 'DAY WORK' : 'JOB HIRE';
     const body = 'JOB POST (' + kind + ') for The Work House board\n'
       + 'Business: ' + jf.biz.value.trim() + '\n'
@@ -273,10 +280,31 @@
       + 'Where: ' + jf.where.value.trim()
       + (jf.details.value.trim() ? '\nDetails: ' + jf.details.value.trim() : '');
     location.href = 'sms:+12108367736?&body=' + encodeURIComponent(body);
+  };
+  jf.addEventListener('submit', async e => {
+    e.preventDefault();
+    const es = document.documentElement.lang === 'es';
+    sendBtn.disabled = true;
+    try {
+      const r = await fetch(window.JOBS_API + '/jobs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: jf.kind.value, biz: jf.biz.value, title: jf.title.value, phone: jf.phone.value,
+          pay: jf.pay.value, where: jf.where.value, details: jf.details.value, website: jf.website.value })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        say(es ? '¡Gracias! Recibimos su trabajo. Lo revisaremos y lo publicaremos pronto.' : 'Thank you! We got your job. We will check it and post it soon.', true);
+        jf.reset();
+      } else if (!d.error) viaText(); // service not set up yet: send as a text message
+      else say(d.error || (es ? 'No se pudo enviar. Intente otra vez o llámenos.' : 'Could not send. Please try again or call us.'), false);
+    } catch (err) {
+      // the job board service could not be reached: send it as a text message instead
+      viaText();
+    } finally { sendBtn.disabled = false; }
   });
 
   const es = {
-    fpriv: 'Privacidad', fterms: 'Términos', fprop: 'Pertenencias',
+    fpriv: 'Privacidad', fterms: 'Términos', fprop: 'Pertenencias', fstaff: 'Acceso del personal',
     idpriv: 'Dormitorio para hombres de operación privada. No es una agencia del gobierno.',
     m1: 'Nuestra misión', m2: 'Buscar cama', m3: 'Obtener ayuda', m4: 'Participe', m5: 'Buscar trabajo', m6: 'Publicar trabajo', donate: 'Donar',
     pjh1: 'Publicar un trabajo', pjlead: '¿Contrata por un día o para siempre? Nuestros hombres están listos para trabajar. Mándenos su trabajo y lo pondremos en nuestra lista, sin costo.', pjback: 'Ver la lista de trabajos', ps1: 'Llene el formulario de abajo.', ps2: 'Su teléfono abre un mensaje de texto con su trabajo. Presione enviar.', ps3: 'Lo revisamos y lo publicamos en la lista.',
@@ -285,8 +313,8 @@
     tall: 'Todos', tday: 'Trabajo por día', thire: 'Contratando',
     howapply: 'Hombres de The Work House: llamen al número del trabajo, o pregunten en la recepción y les ayudamos a comunicarse con el empleador.',
     ectah: 'Empleadores: ¿necesitan trabajadores?', ectap: 'Publiquen trabajo por día o una contratación. Es gratis.', ectab: 'Publicar un trabajo',
-    peye: 'Para empleadores', ph: 'Cuéntenos del trabajo', pp: '¿Trabajo por día o contratación? Llene esto y presione enviar. Lo publicaremos en nuestra lista de trabajos.', pp2: 'Publicar es gratis. Por favor pague de forma justa y a tiempo.',
-    fkind: 'Tipo de trabajo', kday: 'Trabajo por día', khire: 'Contratación', fbiz: 'Negocio', ftitle: 'Puesto', fpay: 'Pago', fwhere: 'Dónde', fwhen: 'Cuándo / horario', fphone: 'Contacto (teléfono)', fdet: 'Detalles', fsendjob: 'Enviar trabajo como mensaje de texto', orcall: 'O llámenos:'
+    peye: 'Para empleadores', ph: 'Cuéntenos del trabajo', pp: '¿Trabajo por día o contratación? Llene esto y presione enviar. Lo revisaremos y lo publicaremos en nuestra lista de trabajos.', pp2: 'Publicar es gratis. Por favor pague de forma justa y a tiempo.',
+    fkind: 'Tipo de trabajo', kday: 'Trabajo por día', khire: 'Contratación', fbiz: 'Negocio', ftitle: 'Puesto', fpay: 'Pago', fwhere: 'Dónde', fwhen: 'Cuándo / horario', fphone: 'Contacto (teléfono)', fdet: 'Detalles', fsendjob: 'Enviar trabajo', orcall: 'O llámenos:'
   };
   const nodes = document.querySelectorAll('[data-i18n]');
   const en = {};
@@ -306,6 +334,7 @@
   btn.addEventListener('click', () => setLang(document.documentElement.lang === 'es' ? 'en' : 'es'));
   try { if (localStorage.getItem('lang') === 'es') setLang('es'); } catch (e) {}
 </script>
+<script src="api.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

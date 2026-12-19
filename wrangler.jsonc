@@ -1,0 +1,14 @@
+// Cloudflare reads this file to run the job board service in service/jobs.js. The website itself is on GitHub Pages.
+{
+  "name": "workhouse-jobs",
+  "main": "service/jobs.js",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": { "bindings": [{ "name": "JOBS", "class_name": "JobStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JobStore"] }],
+  // Keeps settings typed into Cloudflare's own page (STAFF_PASSWORD, TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM, ALERT_TO)
+  "keep_vars": true,
+  "vars": {
+    "SITE": "https://paulanthonywinstonwilliams9.github.io/workers-home/",
+    "SITE_DEV": "http://localhost:5500/"
+  }
+}
