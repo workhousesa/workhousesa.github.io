@@ -122,7 +122,7 @@ export default {
     const limited = async (k, max, ms) => (await (await store(env, { op: "limit", k, max, ms })).json()).limited;
 
     try {
-      if (url.pathname === "/" && request.method === "GET") return json({ ready: true, staff: !!env.STAFF_PASSWORD, texts: !!(env.TWILIO_SID && env.ALERT_TO) });
+      if (url.pathname === "/" && request.method === "GET") return json({ ready: true, staff: !!env.STAFF_PASSWORD, texts: !!(env.TWILIO_SID && env.ALERT_TO), settings: Object.keys(env).filter(k => k !== "JOBS").sort() }); // names only, never values
 
       if (url.pathname === "/jobs" && request.method === "GET") return json(await (await store(env, { op: "public" })).json());
 
