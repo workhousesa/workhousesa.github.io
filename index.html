@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Work House of San Antonio · Beds for working men in San Antonio</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Work House of San Antonio · Beds for working men in San Antonio">
+<meta property="og:description" content="A men's dormitory helping San Antonio men get back on their feet. $20 a night, $100 a week, $329 a month. Showers, toilets, Wi-Fi and parking included. Now open under new management.">
+<meta name="theme-color" content="#1f4e5f">
+<meta name="description" content="A men's dormitory in San Antonio for men working to get back on their feet. Clean beds for $20 a night, $100 a week, $329 a month. Showers, toilets and Wi-Fi included. Parking on site.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1d2327;
+    --muted: #5b6670;
+    --paper: #fbf5ec;
+    --card: #ffffff;
+    --brand: #1f4e5f;
+    --accent: #e0892b;
+    --line: #efe3d2;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    line-height: 1.55;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  /* Top bar */
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--brand); color: #fff;
+  }
+  header.top .wrap {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; height: 60px;
+  }
+  .logo { font-weight: 800; font-size: 1.2rem; letter-spacing: .2px; text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .logo svg { width: 28px; height: 28px; }
+  .logo-sub { font-weight: 600; opacity: .8; font-size: .85rem; }
+  @media (max-width: 520px) { .logo-sub { display: none; } }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .lang {
+    font-family: inherit; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.5);
+    border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .9rem; cursor: pointer;
+  }
+  .lang:hover { background: rgba(255,255,255,.12); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    background: var(--accent); color: #1d1206; font-weight: 700;
+    text-decoration: none; border-radius: 999px; padding: 12px 22px;
+    border: 0; font-size: 1rem;
+  }
+  .btn { transition: transform .15s ease, box-shadow .15s ease, filter .15s ease; font-family: inherit; }
+  .btn:hover { filter: brightness(1.06); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(224,137,43,.35); }
+  .btn.ghost:hover { background: rgba(255,255,255,.12); box-shadow: none; }
+  .btn.small { padding: 8px 16px; font-size: .95rem; }
+  .btn.ghost { background: transparent; color: #fff; border: 2px solid rgba(255,255,255,.7); }
+  .btn svg { width: 18px; height: 18px; }
+
+  /* Hero */
+  .hero {
+    position: relative; overflow: hidden; color: #fff; padding: 64px 0 150px;
+    background:
+      radial-gradient(ellipse 70% 60% at 85% 95%, rgba(255,170,90,.55), transparent 70%),
+      radial-gradient(ellipse 50% 40% at 15% 0%, rgba(120,170,190,.35), transparent 70%),
+      linear-gradient(170deg, #1f4e5f 0%, #2c5a6a 45%, #7a5a4a 80%, #c9793a 100%);
+  }
+  .hero .wrap { display: grid; grid-template-columns: 1.4fr .6fr; gap: 32px; align-items: center; }
+  .hello {
+    display: inline-flex; align-items: center; gap: 8px; margin: 0 0 18px;
+    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+    padding: 6px 14px; border-radius: 999px; font-size: .95rem; font-weight: 600;
+  }
+  .hello .dot { width: 8px; height: 8px; border-radius: 50%; background: #7be08f; box-shadow: 0 0 0 4px rgba(123,224,143,.25); }
+  .hero h1 { font-weight: 900; font-size: clamp(2.2rem, 5.2vw, 3.6rem); line-height: 1.05; margin: 0 0 16px; max-width: 15ch; }
+  .hero h1 em { font-style: normal; color: #ffd2a1; }
+  .hero p.lead { font-size: 1.2rem; max-width: 44ch; margin: 0 0 22px; opacity: .95; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .chips li {
+    display: inline-flex; align-items: center; gap: 6px; font-size: .92rem;
+    background: rgba(0,0,0,.18); padding: 6px 12px; border-radius: 999px;
+  }
+  .chips svg { width: 16px; height: 16px; color: #ffd2a1; }
+  .hero .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .hero .from { margin-top: 22px; font-size: .95rem; opacity: .9; }
+  .hero .from strong { color: #ffd2a1; font-size: 1.1rem; }
+  .scene { width: 100%; max-width: 420px; justify-self: end; filter: drop-shadow(0 20px 40px rgba(0,0,0,.25)); }
+  @media (max-width: 820px) {
+    .hero .wrap { grid-template-columns: 1fr; }
+    .scene { max-width: 260px; justify-self: center; order: -1; margin-bottom: -8px; }
+  }
+
+  section { padding: 64px 0; }
+  .newmgmt { padding: 24px 0 8px; }
+  .nm-card {
+    display: flex; gap: 20px; align-items: flex-start;
+    background: #fff7ec; border: 1px solid #f1d6b4; border-left: 6px solid var(--accent);
+    border-radius: var(--radius); padding: 26px 28px;
+  }
+  .nm-icon { flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: #1d1206; display: grid; place-items: center; }
+  .nm-icon svg { width: 26px; height: 26px; }
+  .nm-card h2 { margin: 0 0 6px; font-size: 1.5rem; }
+  .nm-card p { margin: 0 0 6px; color: #4a4038; }
+  .nm-card .nm-sign { font-weight: 600; color: var(--brand); margin: 8px 0 0; }
+  @media (max-width: 820px) { .nm-card { flex-direction: column; padding: 22px; } }
+  section h2 { font-size: clamp(1.5rem, 3.5vw, 2rem); margin: 0 0 8px; line-height: 1.2; }
+  section .sub { color: var(--muted); margin: 0 0 32px; }
+
+  /* Prices */
+  .prices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: -120px; }
+  .price {
+    background: var(--card); border-radius: var(--radius); padding: 26px 24px;
+    border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.08);
+    text-align: center; position: relative;
+  }
+  .price.best { border: 2px solid var(--accent); }
+  .price .tag {
+    position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+    background: var(--accent); color: #1d1206; font-weight: 700; font-size: .8rem;
+    padding: 3px 12px; border-radius: 999px; white-space: nowrap;
+  }
+  .price h3 { margin: 0; font-size: 1rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  .price .amount { font-size: 3rem; font-weight: 800; color: var(--brand); line-height: 1.1; margin: 8px 0 2px; }
+  .price .per { color: var(--muted); }
+  .price .note { margin-top: 12px; font-size: .92rem; color: var(--muted); }
+  .prices-foot { text-align: center; color: var(--muted); margin-top: 18px; font-size: .95rem; }
+
+  /* Included */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .item {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 22px; display: flex; gap: 14px; align-items: flex-start;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .item:hover, .price:hover, .step:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(120,70,20,.12); }
+  .price { transition: transform .2s ease, box-shadow .2s ease; }
+  .icon {
+    flex: none; width: 46px; height: 46px; border-radius: 12px;
+    background: #fde9d2; color: #b8562b; display: grid; place-items: center;
+  }
+  .icon svg { width: 24px; height: 24px; }
+  .item h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  .item p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+  /* Who */
+  .who { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .who .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .checks { list-style: none; padding: 0; margin: 0; }
+  .checks li { padding: 10px 0 10px 34px; position: relative; border-bottom: 1px solid var(--line); }
+  .checks li:last-child { border-bottom: 0; }
+  .checks li::before {
+    content: ""; position: absolute; left: 0; top: 12px; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1206' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat;
+  }
+
+  /* Contact */
+  .contact .card {
+    background:
+      radial-gradient(ellipse 60% 80% at 100% 100%, rgba(255,170,90,.45), transparent 70%),
+      linear-gradient(150deg, #1f4e5f, #2c5a6a 60%, #6e5446); color: #fff; border-radius: 20px; padding: 40px;
+    display: grid; grid-template-columns: 1.2fr 1fr; gap: 32px; align-items: center;
+  }
+  .contact .card h2 { color: #fff; }
+  .contact .card p { opacity: .9; }
+  .contact .lines { display: grid; gap: 14px; }
+  .contact .line {
+    display: flex; gap: 14px; align-items: center; text-decoration: none;
+    background: rgba(255,255,255,.08); border-radius: 12px; padding: 14px 16px;
+  }
+  .contact .line:hover { background: rgba(255,255,255,.14); }
+  .contact .line svg { width: 22px; height: 22px; flex: none; color: #ffd2a1; }
+  .contact .line small { display: block; opacity: .75; font-size: .82rem; }
+  .contact .line span { font-weight: 600; }
+
+  .location { padding-top: 0; }
+  .loc-card {
+    display: grid; grid-template-columns: 1.4fr 1fr; background: var(--card);
+    border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+  }
+  .map { width: 100%; height: 100%; min-height: 340px; border: 0; display: block; background: #e8f0f2; }
+  .loc-info { padding: 28px; }
+  .loc-info h3 { margin: 0 0 6px; font-size: 1.3rem; color: var(--brand); }
+  .loc-info .addr { margin: 0 0 14px; font-size: 1.05rem; }
+  .loc-info .checks { margin-bottom: 20px; }
+  @media (max-width: 820px) { .loc-card { grid-template-columns: 1fr; } .map { min-height: 260px; } }
+  footer { padding: 28px 0 90px; color: var(--muted); font-size: .9rem; text-align: center; }
+
+  /* Living house */
+  .twinkle circle { animation: twinkle 3s ease-in-out infinite; }
+  .twinkle circle:nth-child(2n) { animation-delay: 1s; }
+  .twinkle circle:nth-child(3n) { animation-delay: 2s; }
+  @keyframes twinkle { 0%,100% { opacity: .9; } 50% { opacity: .2; } }
+  .smoke circle { animation: smoke 4s ease-out infinite; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .smoke circle:nth-child(2) { animation-delay: 1.3s; }
+  .smoke circle:nth-child(3) { animation-delay: 2.6s; }
+  @keyframes smoke { 0% { opacity: 0; transform: translate(0,0) scale(.5); } 20% { opacity: .55; } 100% { opacity: 0; transform: translate(18px,-60px) scale(1.6); } }
+  .winglow { animation: glow 3.5s ease-in-out infinite; }
+  @keyframes glow { 0%,100% { opacity: .85; } 50% { opacity: 1; } }
+  .scene { animation: float 6s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+
+  /* Mission */
+  .mission { padding: 24px 0 8px; }
+  .mission-card {
+    display: grid; grid-template-columns: 1.3fr 1fr; gap: 32px; align-items: center;
+    background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 36px;
+    box-shadow: 0 10px 30px rgba(120,70,20,.06);
+  }
+  .eyebrow { margin: 0 0 6px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; font-size: .85rem; color: #b8562b; }
+  .mission-text h2 { margin: 0 0 12px; }
+  .mission-text p { color: #4a4038; margin: 0 0 12px; }
+  .mis-quote {
+    font-size: 1.2rem; font-weight: 800; color: var(--brand) !important;
+    border-left: 5px solid var(--accent); padding: 4px 0 4px 16px; margin: 18px 0 !important;
+  }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .stat {
+    background: #fff7ec; border: 1px solid #f1d6b4; border-radius: 18px; padding: 20px; text-align: center;
+  }
+  .stat b { display: block; font-size: 2.6rem; font-weight: 900; color: #b8562b; line-height: 1.05; }
+  .stat span { color: var(--muted); font-weight: 600; }
+  .stat.wide { grid-column: 1 / -1; }
+  .tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 8px; }
+  .tags em { font-style: normal; background: var(--brand); color: #fff; border-radius: 999px; padding: 5px 12px; font-size: .9rem; font-weight: 700; }
+  @media (max-width: 820px) { .mission-card { grid-template-columns: 1fr; padding: 24px; } }
+
+  /* Gallery */
+  .gallery { padding-bottom: 16px; }
+  .gal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .gal-grid > :first-child { grid-column: span 2; grid-row: span 2; }
+  .shot, .slot {
+    position: relative; border-radius: var(--radius); overflow: hidden; aspect-ratio: 4 / 3;
+    margin: 0; border: 0; padding: 0; background: #efe3d2; cursor: zoom-in; display: block; width: 100%;
+  }
+  .gal-grid > :first-child { aspect-ratio: auto; min-height: 100%; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s ease; }
+  .shot:hover img { transform: scale(1.04); }
+  .shot figcaption {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 24px 14px 10px; text-align: left;
+    color: #fff; font-weight: 700; background: linear-gradient(transparent, rgba(0,0,0,.6));
+  }
+  .slot {
+    cursor: default; background: #fff7ec; border: 2px dashed #f1c48e;
+    display: grid; place-items: center; text-align: center; color: #b8562b; padding: 16px;
+  }
+  .slot svg { width: 40px; height: 40px; margin-bottom: 6px; opacity: .8; }
+  .slot b { display: block; font-size: 1.05rem; }
+  .slot small { color: var(--muted); }
+  .lightbox {
+    position: fixed; inset: 0; z-index: 50; background: rgba(10,20,25,.92);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .lightbox[hidden] { display: none; }
+  .lightbox figure { margin: 0; max-width: min(1100px, 100%); text-align: center; }
+  .lightbox img { max-width: 100%; max-height: 80vh; border-radius: 12px; display: block; margin: 0 auto; }
+  .lightbox figcaption { color: #fff; margin-top: 12px; font-weight: 700; }
+  .lb-close, .lb-nav {
+    position: absolute; background: rgba(255,255,255,.14); color: #fff; border: 0; cursor: pointer;
+    width: 48px; height: 48px; border-radius: 50%; font-size: 2rem; line-height: 1; display: grid; place-items: center;
+  }
+  .lb-close { top: 16px; right: 16px; }
+  .lb-prev { left: 16px; top: 50%; transform: translateY(-50%); }
+  .lb-next { right: 16px; top: 50%; transform: translateY(-50%); }
+  @media (max-width: 820px) {
+    .gal-grid { grid-template-columns: 1fr 1fr; }
+    .gal-grid > :first-child { grid-column: span 2; grid-row: auto; aspect-ratio: 4 / 3; }
+  }
+
+  /* How it works */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+  .step {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 28px 24px 24px; position: relative; transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .step .num {
+    width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    background: linear-gradient(135deg, #f2a24a, #d9732a); color: #fff; font-weight: 900; font-size: 1.2rem;
+    margin-bottom: 14px; box-shadow: 0 6px 14px rgba(217,115,42,.35);
+  }
+  .step h3 { margin: 0 0 6px; font-size: 1.15rem; }
+  .step p { margin: 0; color: var(--muted); }
+  .center { text-align: center; }
+  .center .sub { margin-left: auto; margin-right: auto; max-width: 52ch; }
+
+  /* Fade in while scrolling */
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .twinkle circle, .smoke circle, .winglow, .scene { animation: none; }
+    .smoke circle { opacity: .4; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+    html { scroll-behavior: auto; }
+  }
+
+  /* Help band */
+  .helpband { padding: 0 0 48px; }
+  .help-card {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;
+    background: #fff; border: 1px solid var(--line); border-left: 6px solid var(--brand);
+    border-radius: var(--radius); padding: 26px 28px;
+  }
+  .help-card h2 { margin: 0 0 6px; }
+  .help-card p { margin: 0; color: var(--muted); max-width: 60ch; }
+
+  /* Share */
+  .share { padding-top: 0; }
+  .share-card {
+    text-align: center; background: #fff7ec; border: 2px dashed #f1c48e;
+    border-radius: 24px; padding: 40px 24px;
+  }
+  .share-card h2 { margin: 0 0 6px; }
+  .share-card p { margin: 0 0 24px; color: var(--muted); }
+  .share-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .sbtn {
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+    border: 0; border-radius: 999px; padding: 12px 20px; font: inherit; font-weight: 800;
+    text-decoration: none; color: #fff; transition: transform .15s ease;
+  }
+  .sbtn:hover { transform: translateY(-2px); }
+  .sbtn svg { width: 20px; height: 20px; }
+  .sbtn.main { background: var(--accent); color: #1d1206; }
+  .sbtn.wa { background: #25d366; color: #06301a; }
+  .sbtn.fb { background: #1877f2; }
+  .sbtn.sms { background: var(--brand); }
+  .sbtn.copy { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn.top-share { background: #fff; color: var(--brand); }
+  .btn.top-share:hover { box-shadow: 0 8px 20px rgba(0,0,0,.2); }
+  .btn.top-share svg { width: 16px; height: 16px; }
+
+  /* Sticky call button on phones */
+  .callbar { display: none; }
+
+  @media (max-width: 820px) {
+    .prices, .grid, .steps { grid-template-columns: 1fr; }
+    .prices { margin-top: -90px; }
+    .who .cols, .contact .card { grid-template-columns: 1fr; }
+    .contact .card { padding: 28px 22px; }
+    .top-actions .btn:not(.top-share) { display: none; }
+    .callbar {
+      display: flex; position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 20;
+      box-shadow: 0 8px 24px rgba(0,0,0,.25); padding: 16px; font-size: 1.1rem;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+      <span>The Work House <small class="logo-sub">of San Antonio</small></span>
+    </a>
+    <div class="top-actions">
+      <button class="lang" id="lang" type="button" aria-label="Cambiar a español">Español</button>
+      <a class="btn small top-share" id="topShare" href="#share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span data-i18n="share">Share</span></a>
+      <a class="btn small" href="tel:+12108367736" data-i18n="call">Call now</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="hello"><span class="dot"></span><span><span data-i18n="hello">Bienvenidos! Now under new ownership and management</span></span></p>
+        <h1><span data-i18n="h1a">Rest easy after a</span> <em data-i18n="h1b">hard day's work</em></h1>
+        <p class="lead" data-i18n="lead">A men's dormitory in San Antonio for men who are working to get back on their feet. A clean bed, a hot shower and a friendly place to come back to, by the night, week or month.</p>
+        <ul class="chips">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg><span data-i18n="chip1">Hot showers</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg><span data-i18n="chip2">Free Wi-Fi</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg><span data-i18n="chip3">Free parking</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg><span data-i18n="chip4">Card or cash</span></li>
+        </ul>
+        <div class="cta">
+          <a class="btn" href="tel:+12108367736">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+            <span data-i18n="callnum">Call (210) 836-7736</span>
+          </a>
+          <a class="btn ghost portal" href="tel:+12108367736" data-i18n="portal">Check availability</a>
+          <a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&amp;destination=1000+Fredericksburg+Rd,+San+Antonio,+TX+78201&amp;travelmode=driving" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            <span data-i18n="dirbtn">Directions</span>
+          </a>
+        </div>
+        <p class="from"><span data-i18n="from">Beds from</span> <strong>$20</strong> <span data-i18n="anight">a night</span></p>
+      </div>
+
+      <svg class="scene" viewBox="0 0 400 340" role="img" aria-label="A warm, lit-up house at dusk">
+        <defs>
+          <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+          <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4e6d4"/><stop offset="1" stop-color="#e3cfb6"/></linearGradient>
+        </defs>
+        <!-- moon and stars -->
+        <circle cx="330" cy="58" r="26" fill="#fff4d6"/>
+        <circle cx="342" cy="50" r="22" fill="#2f5b6b" opacity=".0"/>
+        <g class="twinkle" fill="#fff">
+          <circle cx="60" cy="40" r="2"/><circle cx="120" cy="22" r="1.5"/><circle cx="200" cy="48" r="2"/>
+          <circle cx="260" cy="20" r="1.5"/><circle cx="380" cy="110" r="1.5"/><circle cx="30" cy="100" r="1.5"/>
+        </g>
+        <!-- ground -->
+        <ellipse cx="200" cy="318" rx="190" ry="20" fill="#000" opacity=".18"/>
+        <!-- tree -->
+        <rect x="342" y="230" width="10" height="80" rx="3" fill="#5a3d2b"/>
+        <circle cx="347" cy="215" r="34" fill="#3f7a5a"/><circle cx="330" cy="235" r="22" fill="#4b8a66"/><circle cx="364" cy="232" r="22" fill="#36694d"/>
+        <!-- house -->
+        <rect x="70" y="160" width="250" height="150" rx="6" fill="url(#wall)"/>
+        <path d="M50 168 L195 70 L340 168 Z" fill="#b8562b"/>
+        <path d="M50 168 L195 70 L340 168" fill="none" stroke="#8f3f1d" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+        <rect x="245" y="88" width="24" height="44" fill="#8f3f1d"/>
+        <g class="smoke" fill="#f3ede4"><circle cx="257" cy="80" r="9"/><circle cx="257" cy="80" r="9"/><circle cx="257" cy="80" r="9"/></g>
+        <!-- window glow -->
+        <g class="winglow"><circle cx="120" cy="215" r="60" fill="url(#glow)"/>
+        <circle cx="270" cy="215" r="60" fill="url(#glow)"/></g>
+        <!-- windows -->
+        <rect x="95" y="190" width="50" height="50" rx="5" fill="#ffcf6e" stroke="#6b4a33" stroke-width="5"/>
+        <path d="M120 190v50M95 215h50" stroke="#6b4a33" stroke-width="4"/>
+        <rect x="245" y="190" width="50" height="50" rx="5" fill="#ffcf6e" stroke="#6b4a33" stroke-width="5"/>
+        <path d="M270 190v50M245 215h50" stroke="#6b4a33" stroke-width="4"/>
+        <!-- door -->
+        <rect x="168" y="215" width="54" height="95" rx="27" fill="#1f4e5f"/>
+        <circle cx="210" cy="265" r="4" fill="#ffd2a1"/>
+        <!-- welcome mat + lamp -->
+        <rect x="154" y="304" width="82" height="12" rx="4" fill="#e0892b"/>
+        <text x="195" y="313.5" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="900" font-size="8" fill="#5a2e10" letter-spacing="1">WELCOME</text>
+        <circle cx="195" cy="150" r="16" fill="url(#glow)"/>
+        <circle cx="195" cy="150" r="6" fill="#fff1c2"/>
+      </svg>
+    </div>
+  </section>
+
+  <section id="prices" style="padding-top:0">
+    <div class="wrap">
+      <div class="prices">
+        <div class="price">
+          <h3 data-i18n="night">Night</h3>
+          <div class="amount">$20</div>
+          <div class="per" data-i18n="pernight">per night</div>
+          <div class="note" data-i18n="nightnote">Good for a short job or your first stay.</div>
+        </div>
+        <div class="price">
+          <h3 data-i18n="week">Week</h3>
+          <div class="amount">$100</div>
+          <div class="per" data-i18n="perweek">per week</div>
+          <div class="note" data-i18n="weeknote">7 nights for the price of 5.</div>
+        </div>
+        <div class="price best">
+          <span class="tag" data-i18n="bestvalue">Best value</span>
+          <h3 data-i18n="month">Month</h3>
+          <div class="amount">$329</div>
+          <div class="per" data-i18n="permonth">per month</div>
+          <div class="note" data-i18n="monthnote">About $11 a night. Your bed, all month.</div>
+        </div>
+      </div>
+      <p style="text-align:center;margin:26px 0 0"><a class="btn portal" href="tel:+12108367736" data-i18n="portalbig">Click here to check availability</a></p>
+      <p class="prices-foot" data-i18n="pricesfoot">Showers, toilets and Wi-Fi are included in every price. No hidden fees. Pay by card or cash.</p>
+    </div>
+  </section>
+
+  <section class="mission" id="mission">
+    <div class="wrap reveal">
+      <div class="mission-card">
+        <div class="mission-text">
+          <p class="eyebrow" data-i18n="miseye">Our mission</p>
+          <h2 data-i18n="mish">Helping men get back on their feet</h2>
+          <p data-i18n="misp1">We are a men's dormitory that houses up to 100 San Antonio men who are working to get back on their feet. Many of the men who live here are veterans, elderly men and men with disabilities.</p>
+          <p class="mis-quote" data-i18n="misq">Our purpose is to combat homelessness among men and help prevent the separation of families.</p>
+          <p data-i18n="misp2">We are not government funded and receive zero assistance.</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><b>100</b><span data-i18n="st1">men housed</span></div>
+          <div class="stat"><b>$0</b><span data-i18n="st2">government funding</span></div>
+          <div class="stat wide">
+            <span class="tags">
+              <em data-i18n="t1">Veterans</em><em data-i18n="t2">Elderly men</em><em data-i18n="t3">Men with disabilities</em><em data-i18n="t4">Working men</em>
+            </span>
+            <span data-i18n="st3">All welcome here</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="newmgmt">
+    <div class="wrap reveal">
+      <div class="nm-card">
+        <div class="nm-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.4 7.2 16.9l.9-5.4L4.2 7.7l5.4-.8z"/><path d="M8 21h8"/></svg></div>
+        <div>
+          <h2 data-i18n="newh">Hey San Antonio! Meet the new Work House</h2>
+          <p data-i18n="newp">We're proud to re-introduce The Work House of San Antonio, located at 1000 Fredericksburg Rd: fully cleaned up, refreshed, and now under new ownership and management. What was once a rough spot has been completely turned around into a clean, safe and affordable place for local working men to stay.</p>
+          <p data-i18n="newp2">We keep improving our services and bringing everything up to city code.</p>
+          <p class="nm-sign" data-i18n="newsign">Come see the difference.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="gallery" id="gallery">
+    <div class="wrap reveal">
+      <h2 data-i18n="galh">Take a look inside</h2>
+      <p class="sub" data-i18n="galsub">Fully cleaned up and refreshed. See it for yourself.</p>
+      <div class="gal-grid" id="galGrid"></div>
+    </div>
+  </section>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button class="lb-close" id="lbClose" type="button" aria-label="Close">&times;</button>
+    <button class="lb-nav lb-prev" id="lbPrev" type="button" aria-label="Previous picture">&#8249;</button>
+    <figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure>
+    <button class="lb-nav lb-next" id="lbNext" type="button" aria-label="Next picture">&#8250;</button>
+  </div>
+
+  <section id="how">
+    <div class="wrap center reveal">
+      <h2 data-i18n="howh">Your first night is easy</h2>
+      <p class="sub" data-i18n="howsub">No long forms, no stress. Three simple steps and you're resting.</p>
+      <div class="steps" style="text-align:left">
+        <div class="step"><div class="num">1</div><h3 data-i18n="s1h">Call or stop by</h3><p data-i18n="s1p">Call (210) 836-7736 or just come to 1000 Fredericksburg Rd. We'll tell you if a bed is free.</p></div>
+        <div class="step"><div class="num">2</div><h3 data-i18n="s2h">Pick your stay</h3><p data-i18n="s2p">A night, a week or a month. Pay by card or cash, whatever works for you.</p></div>
+        <div class="step"><div class="num">3</div><h3 data-i18n="s3h">Shower and rest</h3><p data-i18n="s3p">Grab a hot shower, connect to the Wi-Fi and get a good night's sleep before tomorrow's shift.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="included" style="padding-top:8px">
+    <div class="wrap reveal">
+      <h2 data-i18n="inclh">What's included</h2>
+      <p class="sub" data-i18n="inclsub">Everything you need after a long day of work.</p>
+      <div class="grid">
+        <div class="item">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 17h20"/></svg></div>
+          <div><h3 data-i18n="bed">Your own bed</h3><p data-i18n="bedp">A clean bed to rest after work.</p></div>
+        </div>
+        <div class="item">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16a1 1 0 0 1 1 1v2a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-2a1 1 0 0 1 1-1z"/><path d="M6 12V5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2"/><path d="M6 19l-1 2M18 19l1 2"/></svg></div>
+          <div><h3 data-i18n="shower">Showers</h3><p data-i18n="showerp">Included in your price.</p></div>
+        </div>
+        <div class="item">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10v7H7z"/><path d="M5 10h14a0 0 0 0 1 0 0 7 7 0 0 1-7 7 7 7 0 0 1-7-7z"/><path d="M9 17l-1 4h8l-1-4"/></svg></div>
+          <div><h3 data-i18n="toilet">Toilets</h3><p data-i18n="toiletp">Included in your price.</p></div>
+        </div>
+        <div class="item">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg></div>
+          <div><h3 data-i18n="wifi">Free Wi-Fi</h3><p data-i18n="wifip">Call home, watch videos, check your work.</p></div>
+        </div>
+        <div class="item">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/></svg></div>
+          <div><h3 data-i18n="park">Parking on site</h3><p data-i18n="parkp">Room for your car or work truck.</p></div>
+        </div>
+        <div class="item">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4-4 7-7.5 7-11a7 7 0 0 0-14 0c0 3.5 3 7 7 11z"/><path d="M17 3l2-1M7 3L5 2"/><circle cx="12" cy="11" r="2.5"/></svg></div>
+          <div><h3 data-i18n="outdoor">Outdoor space</h3><p data-i18n="outdoorp">Get some fresh air after your shift.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="who">
+    <div class="wrap cols reveal">
+      <div>
+        <h2 data-i18n="whoh">For men getting back on their feet</h2>
+        <p class="sub" data-i18n="whop">Whether you're working, between jobs, a veteran, older or living with a disability, you have a place here. Pay little, save more of your paycheck, and take the next step for you and your family.</p>
+        <a class="btn" href="tel:+12108367736" data-i18n="askbed">Call to ask for a bed</a>
+      </div>
+      <ul class="checks">
+        <li data-i18n="c1">Men only</li>
+        <li data-i18n="c1b">Veterans, elderly and disabled men welcome</li>
+        <li data-i18n="c2">Stay one night or the whole month</li>
+        <li data-i18n="c3">Showers, toilets and Wi-Fi included</li>
+        <li data-i18n="c4">Free parking on site</li>
+        <li data-i18n="c5">On Fredericksburg Rd, close to downtown</li>
+        <li data-i18n="c6">Pay by card or cash</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="location" id="location">
+    <div class="wrap reveal">
+      <h2 data-i18n="loch">Our location</h2>
+      <p class="sub" data-i18n="locsub">Easy to find on Fredericksburg Rd, with free parking on site.</p>
+      <div class="loc-card">
+        <iframe class="map" title="Map of 1000 Fredericksburg Rd, San Antonio"
+          src="https://maps.google.com/maps?q=1000+Fredericksburg+Rd,+San+Antonio,+TX+78201&amp;z=15&amp;output=embed"
+          loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+        <div class="loc-info">
+          <h3>The Work House of San Antonio</h3>
+          <p class="addr">1000 Fredericksburg Rd<br>San Antonio, TX 78201</p>
+          <ul class="checks">
+            <li data-i18n="loc1">Free parking on site</li>
+            <li data-i18n="loc2">Outdoor space</li>
+            <li data-i18n="loc3">Close to downtown San Antonio</li>
+          </ul>
+          <a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=1000+Fredericksburg+Rd,+San+Antonio,+TX+78201" target="_blank" rel="noopener" data-i18n="directions">Get directions</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <div class="wrap reveal">
+      <div class="card">
+        <div>
+          <h2 data-i18n="contacth">Need a bed tonight?</h2>
+          <p data-i18n="contactp">The light is on and your bed is waiting. Call us to check if a bed is free, and we'll tell you how to check in.</p>
+        </div>
+        <div class="lines">
+          <a class="line" href="tel:+12108367736">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+            <div><small data-i18n="phone">Phone</small><span>(210) 836-7736</span></div>
+          </a>
+          <a class="line" href="https://www.google.com/maps/search/?api=1&amp;query=1000+Fredericksburg+Rd,+San+Antonio,+TX+78201" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            <div><small data-i18n="address">Address · open in Maps</small><span>1000 Fredericksburg Rd, San Antonio, TX 78201</span></div>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="helpband">
+    <div class="wrap reveal">
+      <div class="help-card">
+        <div>
+          <h2 data-i18n="helph">Need more help? You're not alone.</h2>
+          <p data-i18n="helpp">We put together a list of places in San Antonio where men can talk to a case manager or social worker: veterans services, help for elderly and disabled men, crisis lines, food, jobs and benefits.</p>
+        </div>
+        <a class="btn" href="help.html" data-i18n="helpbtn">See help for men</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="share" id="share">
+    <div class="wrap reveal">
+      <div class="share-card">
+        <h2 data-i18n="shareh">Know someone who needs a bed?</h2>
+        <p data-i18n="sharep">Send this page to a friend or coworker. One tap is all it takes.</p>
+        <div class="share-btns">
+          <button class="sbtn main" id="shareNative" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+            <span data-i18n="share">Share</span>
+          </button>
+          <a class="sbtn wa" id="shareWa" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.5-.3.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.7-.1 1.3z"/></svg>
+            WhatsApp
+          </a>
+          <a class="sbtn fb" id="shareFb" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8V6.3c0-.8.2-1.3 1.4-1.3H17V2.1A21 21 0 0 0 14.6 2C12.2 2 10.6 3.4 10.6 6v2H8v3.2h2.6V22H14V11.2h2.6L17 8h-3z"/></svg>
+            Facebook
+          </a>
+          <a class="sbtn sms" id="shareSms">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+            <span data-i18n="text">Text message</span>
+          </a>
+          <button class="sbtn copy" id="shareCopy" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+            <span id="copyLabel" data-i18n="copy">Copy link</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="help.html" data-i18n="helplink">Help for men</a></div>
+</footer>
+
+<a class="btn callbar" href="tel:+12108367736" data-i18n="callnum">Call (210) 836-7736</a>
+
+<script>
+  // Link to the availability app. Paste its address between the quotes when it is ready.
+  // While it is empty, the availability buttons call the phone number instead.
+  const PORTAL_URL = '';
+  if (PORTAL_URL) {
+    document.querySelectorAll('a.portal').forEach(a => { a.href = PORTAL_URL; a.target = '_blank'; a.rel = 'noopener'; });
+  }
+
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(list => list.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }), { threshold: .12 }) : null;
+  document.querySelectorAll('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
+
+  // Sharing: works for whatever address the page is published at
+  const pageUrl = location.href.split('#')[0];
+  const shareText = () => document.documentElement.lang === 'es'
+    ? 'Un dormitorio para hombres en San Antonio que ayuda a los hombres a salir adelante. Camas desde $20 la noche, $100 la semana. Regaderas, Wi-Fi y estacionamiento incluidos.'
+    : 'A men\'s dormitory in San Antonio helping men get back on their feet. Beds from $20 a night, $100 a week. Showers, Wi-Fi and parking included.';
+  function setShareLinks() {
+    const msg = shareText() + ' ' + pageUrl;
+    document.getElementById('shareWa').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+    document.getElementById('shareFb').href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(pageUrl);
+    document.getElementById('shareSms').href = 'sms:?&body=' + encodeURIComponent(msg);
+  }
+  setShareLinks();
+  const nativeBtn = document.getElementById('shareNative');
+  if (!navigator.share) nativeBtn.style.display = 'none';
+  nativeBtn.addEventListener('click', () => {
+    navigator.share({ title: document.title, text: shareText(), url: pageUrl }).catch(() => {});
+  });
+  document.getElementById('topShare').addEventListener('click', e => {
+    if (navigator.share) {
+      e.preventDefault();
+      navigator.share({ title: document.title, text: shareText(), url: pageUrl }).catch(() => {});
+    }
+  });
+  document.getElementById('shareCopy').addEventListener('click', async () => {
+    const label = document.getElementById('copyLabel');
+    try { await navigator.clipboard.writeText(pageUrl); }
+    catch (e) { prompt('Copy this link:', pageUrl); return; }
+    const old = label.textContent;
+    label.textContent = document.documentElement.lang === 'es' ? '¡Copiado!' : 'Copied!';
+    setTimeout(() => { label.textContent = old; }, 2000);
+  });
+
+  // ---- Photo gallery ----
+  // Add pictures to the images folder and list them here: file name and a short caption.
+  // While the list is empty, the gallery shows empty places with the photo each one is meant for.
+  const GALLERY = [
+    // { file: 'outside.jpg', en: 'The Work House from the street', es: 'The Work House desde la calle' },
+  ];
+  const SLOTS = [
+    { en: 'Outside of the building', es: 'Fachada del edificio' },
+    { en: 'The beds', es: 'Las camas' },
+    { en: 'Showers', es: 'Regaderas' },
+    { en: 'Restrooms', es: 'Baños' },
+    { en: 'Common area', es: 'Área común' },
+    { en: 'Parking and outdoor space', es: 'Estacionamiento y área exterior' },
+  ];
+  const isEs = () => document.documentElement.lang === 'es';
+  const camera = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></svg>';
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function renderGallery() {
+    const grid = document.getElementById('galGrid');
+    if (GALLERY.length) {
+      grid.innerHTML = GALLERY.map((g, i) => {
+        const cap = esc(isEs() ? (g.es || g.en || '') : (g.en || ''));
+        return '<button class="shot" type="button" data-i="' + i + '"><img src="images/' + encodeURI(g.file) + '" alt="' + cap + '" loading="lazy">' + (cap ? '<figcaption>' + cap + '</figcaption>' : '') + '</button>';
+      }).join('');
+    } else {
+      grid.innerHTML = SLOTS.map(sl => '<div class="slot"><div>' + camera + '<b>' + esc(isEs() ? sl.es : sl.en) + '</b><small>' + (isEs() ? 'Foto próximamente' : 'Photo coming soon') + '</small></div></div>').join('');
+    }
+  }
+  renderGallery();
+
+  const lb = document.getElementById('lightbox'), lbImg = document.getElementById('lbImg'), lbCap = document.getElementById('lbCap');
+  let lbIndex = 0;
+  function showPhoto(i) {
+    lbIndex = (i + GALLERY.length) % GALLERY.length;
+    const g = GALLERY[lbIndex];
+    const cap = isEs() ? (g.es || g.en || '') : (g.en || '');
+    lbImg.src = 'images/' + encodeURI(g.file); lbImg.alt = cap; lbCap.textContent = cap;
+    lb.hidden = false; document.body.style.overflow = 'hidden';
+  }
+  function closePhoto() { lb.hidden = true; document.body.style.overflow = ''; }
+  document.getElementById('galGrid').addEventListener('click', e => {
+    const b = e.target.closest('.shot'); if (b) showPhoto(+b.dataset.i);
+  });
+  document.getElementById('lbClose').addEventListener('click', closePhoto);
+  document.getElementById('lbPrev').addEventListener('click', () => showPhoto(lbIndex - 1));
+  document.getElementById('lbNext').addEventListener('click', () => showPhoto(lbIndex + 1));
+  lb.addEventListener('click', e => { if (e.target === lb) closePhoto(); });
+  document.addEventListener('keydown', e => {
+    if (lb.hidden) return;
+    if (e.key === 'Escape') closePhoto();
+    if (e.key === 'ArrowLeft') showPhoto(lbIndex - 1);
+    if (e.key === 'ArrowRight') showPhoto(lbIndex + 1);
+  });
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  const es = {
+    call: 'Llamar',
+    hello: '¡Bienvenidos! Ahora con nuevos dueños y nueva administración',
+    howh: 'Su primera noche es fácil', howsub: 'Sin formularios largos, sin estrés. Tres pasos sencillos y a descansar.',
+    s1h: 'Llame o venga', s1p: 'Llame al (210) 836-7736 o venga a 1000 Fredericksburg Rd. Le diremos si hay una cama libre.',
+    s2h: 'Elija su estancia', s2p: 'Una noche, una semana o un mes. Pague con tarjeta o efectivo, como le convenga.',
+    s3h: 'Báñese y descanse', s3p: 'Tome una regadera caliente, conéctese al Wi-Fi y duerma bien antes del turno de mañana.',
+    newh: '¡Hola San Antonio! Conozca el nuevo Work House', newp: 'Con orgullo les presentamos de nuevo The Work House of San Antonio, en 1000 Fredericksburg Rd: totalmente limpio, renovado y ahora con nuevos dueños y nueva administración. Lo que antes era un lugar difícil se ha transformado por completo en un lugar limpio, seguro y económico para hombres trabajadores de la zona.', newp2: 'Seguimos mejorando nuestros servicios y poniendo todo al día con los códigos de la ciudad.', newsign: 'Venga a ver la diferencia.',
+    h1a: 'Descanse tranquilo después de un', h1b: 'día de trabajo duro',
+    chip1: 'Regaderas calientes', chip2: 'Wi-Fi gratis', chip3: 'Estacionamiento gratis', chip4: 'Tarjeta o efectivo',
+    lead: 'Un dormitorio para hombres en San Antonio que trabajan para salir adelante. Una cama limpia, una regadera caliente y un lugar amable para regresar, por noche, semana o mes.',
+    miseye: 'Nuestra misión', mish: 'Ayudamos a los hombres a salir adelante',
+    misp1: 'Somos un dormitorio para hombres que aloja hasta 100 hombres de San Antonio que trabajan para salir adelante. Muchos de los hombres que viven aquí son veteranos, hombres mayores y hombres con discapacidades.',
+    misq: 'Nuestro propósito es combatir la falta de vivienda entre los hombres y ayudar a evitar la separación de las familias.',
+    misp2: 'No recibimos fondos del gobierno ni ninguna ayuda.',
+    st1: 'hombres alojados', st2: 'fondos del gobierno', st3: 'Todos son bienvenidos', t1: 'Veteranos', t2: 'Hombres mayores', t3: 'Hombres con discapacidades', t4: 'Hombres trabajadores',
+    c1b: 'Veteranos, hombres mayores y con discapacidades son bienvenidos',
+    callnum: 'Llame al (210) 836-7736',
+    portal: 'Ver disponibilidad', portalbig: 'Haga clic aquí para ver disponibilidad',
+    from: 'Camas desde', anight: 'la noche',
+    night: 'Noche', pernight: 'por noche', nightnote: 'Para un trabajo corto o su primera estancia.',
+    week: 'Semana', perweek: 'por semana', weeknote: '7 noches por el precio de 5.',
+    month: 'Mes', permonth: 'por mes', monthnote: 'Unos $11 la noche. Su cama todo el mes.',
+    bestvalue: 'Mejor precio',
+    pricesfoot: 'Regaderas, baños y Wi-Fi incluidos en todos los precios. Sin cargos ocultos. Pague con tarjeta o efectivo.',
+    inclh: 'Qué incluye', inclsub: 'Todo lo que necesita después de un largo día de trabajo.',
+    bed: 'Su propia cama', bedp: 'Una cama limpia para descansar después del trabajo.',
+    shower: 'Regaderas', showerp: 'Incluidas en su precio.',
+    toilet: 'Baños', toiletp: 'Incluidos en su precio.',
+    wifi: 'Wi-Fi gratis', wifip: 'Llame a casa, vea videos, revise su trabajo.',
+    park: 'Estacionamiento', parkp: 'Lugar para su carro o troca de trabajo.',
+    outdoor: 'Espacio al aire libre', outdoorp: 'Tome aire fresco después de su turno.',
+    whoh: 'Para hombres que están saliendo adelante',
+    whop: 'Ya sea que trabaje, esté entre trabajos, sea veterano, mayor o viva con una discapacidad, aquí tiene un lugar. Pague poco, ahorre más de su cheque y dé el siguiente paso por usted y su familia.',
+    askbed: 'Llame para pedir una cama',
+    c1: 'Solo hombres', c2: 'Quédese una noche o todo el mes', c3: 'Regaderas, baños y Wi-Fi incluidos',
+    c4: 'Estacionamiento gratis en el lugar', c5: 'En Fredericksburg Rd, cerca del centro', c6: 'Pague con tarjeta o efectivo',
+    contacth: '¿Necesita una cama esta noche?',
+    contactp: 'La luz está encendida y su cama lo espera. Llámenos para saber si hay una cama libre y le diremos cómo registrarse.',
+    loch: 'Nuestra ubicación', locsub: 'Fácil de encontrar en Fredericksburg Rd, con estacionamiento gratis.',
+    loc1: 'Estacionamiento gratis en el lugar', loc2: 'Espacio al aire libre', loc3: 'Cerca del centro de San Antonio', directions: 'Cómo llegar', dirbtn: 'Cómo llegar',
+    shareh: '¿Conoce a alguien que necesita una cama?', sharep: 'Mande esta página a un amigo o compañero de trabajo. Solo un toque.', share: 'Compartir', text: 'Mensaje de texto', copy: 'Copiar enlace',
+    galh: 'Eche un vistazo por dentro', galsub: 'Totalmente limpio y renovado. Véalo usted mismo.',
+    helph: '¿Necesita más ayuda? No está solo.', helpp: 'Hicimos una lista de lugares en San Antonio donde los hombres pueden hablar con un administrador de casos o trabajador social: servicios para veteranos, ayuda para hombres mayores y con discapacidades, líneas de crisis, comida, empleo y beneficios.', helpbtn: 'Ver ayuda para hombres', helplink: 'Ayuda para hombres',
+    phone: 'Teléfono', address: 'Dirección · abrir en Mapas'
+  };
+
+  const nodes = document.querySelectorAll('[data-i18n]');
+  const en = {};
+  nodes.forEach(n => { en[n.dataset.i18n] = n.textContent; });
+
+  const btn = document.getElementById('lang');
+  function setLang(lang) {
+    const dict = lang === 'es' ? es : en;
+    nodes.forEach(n => { const t = dict[n.dataset.i18n]; if (t) n.textContent = t; });
+    document.documentElement.lang = lang;
+    btn.textContent = lang === 'es' ? 'English' : 'Español';
+    btn.setAttribute('aria-label', lang === 'es' ? 'Switch to English' : 'Cambiar a español');
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+    if (typeof setShareLinks === 'function') setShareLinks();
+    if (typeof renderGallery === 'function') renderGallery();
+  }
+  btn.addEventListener('click', () => setLang(document.documentElement.lang === 'es' ? 'en' : 'es'));
+  try { if (localStorage.getItem('lang') === 'es') setLang('es'); } catch (e) {}
+</script>
+</body>
+</html>
