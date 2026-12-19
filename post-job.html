@@ -167,7 +167,7 @@
   .or-form .lbl { display: block; font-weight: 700; font-size: .92rem; margin-bottom: 4px; }
   .radio-row { display: flex; gap: 10px; flex-wrap: wrap; }
   .radio-row label { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #565c65; padding: 10px 14px; cursor: pointer; font-weight: 700; flex: 1; }
-  .radio-row label span { display: inline !important; margin: 0 !important; }
+  .radio-row label span { display: inline !important; margin: 0 !important; white-space: nowrap; }
   .radio-row input { width: auto; }
   @media (max-width: 820px) { .jobs, .or-form .row2 { grid-template-columns: 1fr; } }
   .steps3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -223,7 +223,7 @@
         <div class="or-text">
           <p class="eyebrow" data-i18n="peye">For employers</p>
           <h2 data-i18n="ph">Tell us about the job</h2>
-          <p data-i18n="pp">Need a hand for a day, or hiring for a steady job? Tell us about it. Fill this in and your phone opens a text message to us, ready to send. We'll post your job on our job board.</p>
+          <p data-i18n="pp">Day work or a job hire? Fill this in and press send. We'll post it on our job board.</p>
           <p data-i18n="pp2">Posting is free. Please pay fairly and on time.</p>
           <a class="act" href="tel:+12108367736">(210) 836-7736</a>
         </div>
@@ -234,15 +234,14 @@
               <label><input type="radio" name="kind" value="hire"> <span data-i18n="khire">Job hire</span></label>
             </div>
           </div>
-          <label><span data-i18n="fbiz">Business or your name</span><input name="biz" required autocomplete="organization"></label>
-          <label><span data-i18n="ftitle">Job (what's the work?)</span><input name="title" required></label>
+          <div class="row2">
+            <label><span data-i18n="fbiz">Business</span><input name="biz" required autocomplete="organization"></label>
+            <label><span data-i18n="ftitle">Job title</span><input name="title" required></label>
+          </div>
+          <label><span data-i18n="fphone">Contact (phone)</span><input name="phone" type="tel" required autocomplete="tel"></label>
           <div class="row2">
             <label><span data-i18n="fpay">Pay</span><input name="pay" required></label>
             <label><span data-i18n="fwhere">Where</span><input name="where" required></label>
-          </div>
-          <div class="row2">
-            <label><span data-i18n="fwhen">When / hours</span><input name="when" required></label>
-            <label><span data-i18n="fphone">Phone for the men to call</span><input name="phone" type="tel" required autocomplete="tel"></label>
           </div>
           <label><span data-i18n="fdet">Details</span><textarea name="details" rows="3"></textarea></label>
           <button class="btn" type="submit"><span data-i18n="fsendjob">Send job as a text message</span></button>
@@ -267,12 +266,11 @@
     e.preventDefault();
     const kind = jf.kind.value === 'day' ? 'DAY WORK' : 'JOB HIRE';
     const body = 'JOB POST (' + kind + ') for The Work House board\n'
-      + 'From: ' + jf.biz.value.trim() + '\n'
-      + 'Job: ' + jf.title.value.trim() + '\n'
+      + 'Business: ' + jf.biz.value.trim() + '\n'
+      + 'Job title: ' + jf.title.value.trim() + '\n'
+      + 'Contact: ' + jf.phone.value.trim() + '\n'
       + 'Pay: ' + jf.pay.value.trim() + '\n'
-      + 'Where: ' + jf.where.value.trim() + '\n'
-      + 'When: ' + jf.when.value.trim() + '\n'
-      + 'Call: ' + jf.phone.value.trim()
+      + 'Where: ' + jf.where.value.trim()
       + (jf.details.value.trim() ? '\nDetails: ' + jf.details.value.trim() : '');
     location.href = 'sms:+12108367736?&body=' + encodeURIComponent(body);
   });
@@ -286,8 +284,8 @@
     tall: 'Todos', tday: 'Trabajo por día', thire: 'Contratando',
     howapply: 'Hombres de The Work House: llamen al número del trabajo, o pregunten en la recepción y les ayudamos a comunicarse con el empleador.',
     ectah: 'Empleadores: ¿necesitan trabajadores?', ectap: 'Publiquen trabajo por día o una contratación. Es gratis.', ectab: 'Publicar un trabajo',
-    peye: 'Para empleadores', ph: 'Cuéntenos del trabajo', pp: '¿Necesita ayuda por un día o está contratando para un trabajo estable? Cuéntenos. Llene esto y su teléfono abrirá un mensaje de texto para nosotros, listo para enviar. Publicaremos su trabajo aquí.', pp2: 'Publicar es gratis. Por favor pague de forma justa y a tiempo.',
-    fkind: 'Tipo de trabajo', kday: 'Trabajo por día', khire: 'Contratación', fbiz: 'Negocio o su nombre', ftitle: 'Trabajo (¿qué hay que hacer?)', fpay: 'Pago', fwhere: 'Dónde', fwhen: 'Cuándo / horario', fphone: 'Teléfono para que llamen los hombres', fdet: 'Detalles', fsendjob: 'Enviar trabajo como mensaje de texto', orcall: 'O llámenos:'
+    peye: 'Para empleadores', ph: 'Cuéntenos del trabajo', pp: '¿Trabajo por día o contratación? Llene esto y presione enviar. Lo publicaremos en nuestra lista de trabajos.', pp2: 'Publicar es gratis. Por favor pague de forma justa y a tiempo.',
+    fkind: 'Tipo de trabajo', kday: 'Trabajo por día', khire: 'Contratación', fbiz: 'Negocio', ftitle: 'Puesto', fpay: 'Pago', fwhere: 'Dónde', fwhen: 'Cuándo / horario', fphone: 'Contacto (teléfono)', fdet: 'Detalles', fsendjob: 'Enviar trabajo como mensaje de texto', orcall: 'O llámenos:'
   };
   const nodes = document.querySelectorAll('[data-i18n]');
   const en = {};
