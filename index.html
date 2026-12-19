@@ -54,6 +54,19 @@
     border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .9rem; cursor: pointer;
   }
   .lang:hover { background: rgba(255,255,255,.12); }
+  .nav-reach { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 700; }
+  .nav-reach svg { width: 16px; height: 16px; color: #ffd2a1; }
+  .hero-reach {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; text-decoration: none;
+    font-weight: 800; color: #ffd2a1; border-bottom: 2px solid rgba(255,210,161,.4); padding-bottom: 2px;
+  }
+  .hero-reach:hover { border-color: #ffd2a1; }
+  .hero-reach svg { width: 18px; height: 18px; }
+  @media (max-width: 600px) {
+    .top-actions { gap: 6px; }
+    .nav-reach span, .top-share span { display: none; }
+    .nav-reach, .btn.top-share { padding: 7px 10px; }
+  }
 
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -390,6 +403,7 @@
     </a>
     <div class="top-actions">
       <button class="lang" id="lang" type="button" aria-label="Cambiar a español">Español</button>
+      <a class="lang nav-reach" href="#outreach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="navreach">Reach out</span></a>
       <a class="btn small top-share" id="topShare" href="#share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span data-i18n="share">Share</span></a>
       <a class="btn small" href="tel:+12108367736" data-i18n="call">Call now</a>
     </div>
@@ -420,6 +434,7 @@
             <span data-i18n="dirbtn">Directions</span>
           </a>
         </div>
+        <a class="hero-reach" href="#outreach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="heroreach">Want to help or partner with us? Reach out</span><span aria-hidden="true">&rarr;</span></a>
         <p class="from"><span data-i18n="from">Beds from</span> <strong>$20</strong> <span data-i18n="anight">a night</span></p>
       </div>
 
@@ -900,6 +915,7 @@
     oreye: 'Comuníquese con nosotros', orh: '¿Quiere ayudar o trabajar con nosotros?', orp: 'No recibimos ayuda del gobierno, así que toda ayuda cuenta. Nos encantaría saber de:',
     or1: 'Voluntarios y negocios locales', or2: 'Iglesias y grupos de la comunidad', or3: 'Trabajadores sociales y administradores de casos', or4: 'Empleadores que buscan trabajadores', or5: 'Cualquier persona que quiera donar',
     fname: 'Su nombre', forg: 'Organización (si tiene)', fwhy: 'Me comunico por', w1: 'Ser voluntario', w2: 'Donar', w3: 'Colaborar (iglesia, agencia, trabajo social)', w4: 'Trabajos para nuestros hombres', w5: 'Otra cosa', fmsg: 'Mensaje', fsend: 'Enviar como mensaje de texto', orcall: 'O llámenos:',
+    navreach: 'Comuníquese', heroreach: '¿Quiere ayudar o colaborar con nosotros? Comuníquese',
     phone: 'Teléfono', address: 'Dirección · abrir en Mapas'
   };
 
