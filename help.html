@@ -103,16 +103,27 @@
 </head>
 <body class="helppage">
 
-<div class="idstrip"><div class="wrap"><span><b>The Work House of San Antonio</b> · <span data-i18n="idpriv">Privately operated men's dormitory. Not a government agency.</span></span><span>1000 Fredericksburg Rd, San Antonio, TX 78201 · (210) 836-7736</span></div></div>
+<div class="idstrip"><div class="wrap">
+  <span><span data-i18n="idpriv">Privately operated men's dormitory. Not a government agency.</span></span>
+  <span class="util">
+    <a href="tel:+12108367736">(210) 836-7736</a>
+    <button class="util-lang" id="lang" type="button" aria-label="Cambiar a español">Español</button>
+  </span>
+</div></div>
 <header class="top">
   <div class="wrap">
     <a class="logo" href="index.html">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
       <span>The Work House <small class="logo-sub">of San Antonio</small></span>
     </a>
+    <nav class="menu" aria-label="Main">
+      <a href="index.html#mission" data-i18n="m1">Our Mission</a>
+      <a href="index.html#prices" data-i18n="m2">Find a Bed</a>
+      <a href="help.html" aria-current="page" data-i18n="m3">Get Help</a>
+      <a href="index.html#outreach" data-i18n="m4">Get Involved</a>
+    </nav>
     <div class="top-actions">
-      <button class="lang" id="lang" type="button" aria-label="Cambiar a español">Español</button>
-      <a class="btn small white" href="index.html" data-i18n="home">Home</a>
+      <a class="btn small donate" href="index.html#outreach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
     </div>
   </div>
 </header>
@@ -394,6 +405,7 @@
   document.getElementById('year').textContent = new Date().getFullYear();
   const es = {
     idpriv: 'Dormitorio para hombres de operación privada. No es una agencia del gobierno.',
+    m1: 'Nuestra misión', m2: 'Buscar cama', m3: 'Obtener ayuda', m4: 'Participe', donate: 'Donar',
     home: 'Inicio', home2: 'Volver a The Work House',
     h1: 'Ayuda para hombres en San Antonio',
     lead: 'Nadie sale adelante solo. Estos son lugares en San Antonio donde los hombres pueden hablar con un administrador de casos o trabajador social, superar una crisis, encontrar comida y trabajo, y recibir los beneficios que se han ganado.',
