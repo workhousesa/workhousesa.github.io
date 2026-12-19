@@ -322,29 +322,6 @@
     html { scroll-behavior: auto; }
   }
 
-  /* Outreach */
-  .outreach { padding: 0 0 48px; }
-  .or-card {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
-    background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 36px;
-    box-shadow: 0 10px 30px rgba(120,70,20,.06);
-  }
-  .or-text h2 { margin: 0 0 10px; }
-  .or-text p { color: #4a4038; margin: 0 0 12px; }
-  .or-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-  .or-list li { padding-left: 28px; position: relative; font-weight: 600; }
-  .or-list li::before { content: ""; position: absolute; left: 0; top: 4px; width: 18px; height: 18px; border-radius: 50%; background: #fde9d2; box-shadow: inset 0 0 0 5px #e0892b; }
-  .or-form { display: grid; gap: 12px; background: #fff7ec; border: 1px solid #f1d6b4; border-radius: 18px; padding: 22px; }
-  .or-form label span { display: block; font-weight: 700; font-size: .92rem; margin-bottom: 4px; }
-  .or-form input, .or-form select, .or-form textarea {
-    width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #e2cfb4; border-radius: 10px; background: #fff;
-  }
-  .or-form input:focus, .or-form select:focus, .or-form textarea:focus { outline: 3px solid rgba(224,137,43,.35); border-color: var(--accent); }
-  .or-form .btn { justify-self: start; }
-  .or-alt { margin: 0; color: var(--muted); font-size: .95rem; }
-  .or-alt a { color: var(--brand); font-weight: 800; }
-  @media (max-width: 820px) { .or-card { grid-template-columns: 1fr; padding: 24px; } }
-
   /* Help band */
   .helpband { padding: 0 0 48px; }
   .help-card {
@@ -417,10 +394,10 @@
       <a href="#mission" data-i18n="m1">Our Mission</a>
       <a href="#prices" data-i18n="m2">Find a Bed</a>
       <a href="help.html" data-i18n="m3">Get Help</a>
-      <a href="#outreach" data-i18n="m4">Get Involved</a>
+      <a href="involved.html" data-i18n="m4">Get Involved</a>
     </nav>
     <div class="top-actions">
-      <a class="btn small donate" href="#outreach" data-donate><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
+      <a class="btn small donate" href="involved.html?why=donate#reach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
     </div>
   </div>
 </header>
@@ -456,8 +433,8 @@
         <p class="eyebrow" data-i18n="gceye">Make a difference</p>
         <h2 data-i18n="gch">Help keep a man off the street tonight</h2>
         <p data-i18n="gcp">We receive zero government assistance. Your gift, your time or your job offer helps a man stay housed and keep his family together.</p>
-        <a class="btn donate" href="#outreach" data-donate><span data-i18n="gcd">Donate</span></a>
-        <a class="gc-link" href="#outreach" data-i18n="gcv">Volunteer or partner with us</a>
+        <a class="btn donate" href="involved.html?why=donate#reach"><span data-i18n="gcd">Donate</span></a>
+        <a class="gc-link" href="involved.html" data-i18n="gcv">Volunteer or partner with us</a>
       </aside>
 
       <svg class="scene" viewBox="0 0 400 340" role="img" aria-label="A warm, lit-up house at dusk">
@@ -552,7 +529,7 @@
           <span class="pi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></span>
           <b data-i18n="p2">Get help</b><span data-i18n="p2s">Social workers, veterans services, food, jobs and crisis lines.</span><em data-i18n="p2c">See resources</em>
         </a>
-        <a class="path" href="#outreach">
+        <a class="path" href="involved.html">
           <span class="pi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span>
           <b data-i18n="p3">Give &amp; get involved</b><span data-i18n="p3s">Donate, volunteer, or partner with us. No government help, so every hand counts.</span><em data-i18n="p3c">Reach out</em>
         </a>
@@ -728,40 +705,6 @@
       </div>
     </div>
   </section>
-  <section class="outreach" id="outreach">
-    <div class="wrap reveal">
-      <div class="or-card">
-        <div class="or-text">
-          <p class="eyebrow" data-i18n="oreye">Reach out to us</p>
-          <h2 data-i18n="orh">Want to help or work with us?</h2>
-          <p data-i18n="orp">We receive no government assistance, so every hand helps. We'd love to hear from:</p>
-          <ul class="or-list">
-            <li data-i18n="or1">Volunteers and local businesses</li>
-            <li data-i18n="or2">Churches and community groups</li>
-            <li data-i18n="or3">Social workers and case managers</li>
-            <li data-i18n="or4">Employers looking for workers</li>
-            <li data-i18n="or5">Anyone who wants to donate</li>
-          </ul>
-        </div>
-        <form class="or-form" id="orForm">
-          <label><span data-i18n="fname">Your name</span><input name="name" required autocomplete="name"></label>
-          <label><span data-i18n="forg">Organization (if any)</span><input name="org" autocomplete="organization"></label>
-          <label><span data-i18n="fwhy">I'm reaching out about</span>
-            <select name="why">
-              <option data-i18n="w1">Volunteering</option>
-              <option data-i18n="w2">Donating</option>
-              <option data-i18n="w3">Partnering (church, agency, social work)</option>
-              <option data-i18n="w4">Jobs for our men</option>
-              <option data-i18n="w5">Something else</option>
-            </select>
-          </label>
-          <label><span data-i18n="fmsg">Message</span><textarea name="msg" rows="4" required></textarea></label>
-          <button class="btn" type="submit"><span data-i18n="fsend">Send as a text message</span></button>
-          <p class="or-alt"><span data-i18n="orcall">Or call us:</span> <a href="tel:+12108367736">(210) 836-7736</a></p>
-        </form>
-      </div>
-    </div>
-  </section>
 
   <section class="helpband">
     <div class="wrap reveal">
@@ -910,21 +853,6 @@
     if (e.key === 'Escape') closePhoto();
     if (e.key === 'ArrowLeft') showPhoto(lbIndex - 1);
     if (e.key === 'ArrowRight') showPhoto(lbIndex + 1);
-  });
-
-  document.querySelectorAll('[data-donate]').forEach(a => a.addEventListener('click', () => {
-    document.getElementById('orForm').why.selectedIndex = 1;
-  }));
-
-  // Outreach form: opens the visitor's texting app with the message ready to send
-  document.getElementById('orForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const f = e.target;
-    const sel = f.why.options[f.why.selectedIndex].textContent;
-    const body = 'Hi Work House! ' + 'I\'m ' + f.name.value.trim()
-      + (f.org.value.trim() ? ' from ' + f.org.value.trim() : '')
-      + '. About: ' + sel + '. ' + f.msg.value.trim();
-    location.href = 'sms:+12108367736?&body=' + encodeURIComponent(body);
   });
 
   document.getElementById('year').textContent = new Date().getFullYear();
