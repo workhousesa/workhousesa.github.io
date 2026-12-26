@@ -7,7 +7,10 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JobStore"] }],
   // Keeps settings typed into Cloudflare's own page (STAFF_PASSWORD, TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM, ALERT_TO)
   "keep_vars": true,
+  // Emails the staff reports. REPORT_TO (who gets them) is typed into Cloudflare, not here, because this file is public
+  "send_email": [{ "name": "EMAIL" }],
   "vars": {
+    "REPORT_FROM": "reports@inboxzer0.org",
     "SITE": "https://workhousesa.github.io/",
     "SITE_DEV": "http://localhost:5500/"
   }
