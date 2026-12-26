@@ -1,7 +1,7 @@
 // Shared by the staff report pages: who is logged in, and talking to the service.
 (function () {
   const get = k => sessionStorage.getItem(k);
-  const token = get('staffToken');
+  let token = get('staffToken');
   const S = window.Staff = {
     ok: !!token && Number(get('staffUntil')) > Date.now(), name: get('staffName') || '', manager: !!get('staffManager'),
     $: id => document.getElementById(id),
@@ -12,6 +12,7 @@
       ['staffToken', 'staffUntil', 'staffName', 'staffManager', 'staffPages'].forEach(k => sessionStorage.removeItem(k));
       location.replace('staff.html');
     },
+    renew(t) { token = t; }, // after picking a new password
     async call(path, body) {
       let r;
       try {

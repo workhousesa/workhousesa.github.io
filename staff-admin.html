@@ -252,8 +252,10 @@
     <section data-panel="people" hidden>
       <div class="msg ok newpw" id="inv" role="status" hidden>
         <p id="invHead"></p>
-        <p class="small" id="invText"></p>
-        <div class="bar-btns"><a class="act" id="invSms">Text it from my phone</a><a class="act" id="invMail">Email it</a><button class="act alt" type="button" id="invCopy">Copy the message</button><button class="act alt" type="button" id="invHide">Done</button></div>
+        <p class="small">Name: <b id="invName"></b></p>
+        <code id="invPw"></code>
+        <p class="small">Give this to them now. The password is shown only once. They can change it on their Settings page.</p>
+        <div class="bar-btns"><button class="act" type="button" id="invCopy">Copy the login</button><button class="act alt" type="button" id="invHide">Done</button></div>
       </div>
       <form class="card add" id="addForm">
         <label class="field"><span>Name</span><input type="text" name="person" required maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First and last name"></label>
@@ -300,7 +302,7 @@
   const { $, esc, ago, call, fail } = Staff;
   let D = null;
   const NAMES = { 'index.html': 'Home', 'help.html': 'Get Help', 'jobs.html': 'Find a Job', 'post-job.html': 'Post a Job', 'involved.html': 'Get Involved', 'policies.html': 'Policies',
-    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports' };
+    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-settings.html': 'Settings' };
   // the bar at the top links to the parts of this page: #tab-over, #tab-jobs ...
   const TITLES = { over: 'Overview', jobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' };
   function openTab() {
@@ -374,10 +376,10 @@
     const chosen = $('addForm').group.value;
     $('addForm').group.innerHTML = options(chosen || (D.groups.length === 1 ? D.groups[0].id : ''));
     $('n').textContent = D.people.length;
-    $('list').innerHTML = D.people.length ? D.people.map(p => '<form class="post person" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"><h3>' + esc(p.name) + '</h3>'
+    $('list').innerHTML = D.people.length ? D.people.map(p => '<form class="post person" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"><h3>' + esc(p.name) + (p.login !== p.name.toLowerCase() ? ' <span class="when">username ' + esc(p.login) + '</span>' : '') + '</h3>'
       + '<label class="field"><span>Position</span><select name="group">' + options(p.grp) + '</select></label><label class="field"><span>Phone</span><input type="tel" name="phone" maxlength="20" value="' + esc(nicePhone(p.phone)) + '"></label><label class="field"><span>Email</span><input type="email" name="email" maxlength="120" value="' + esc(p.email || '') + '"></label>'
-      + '<span class="when">' + (!p.ready ? (p.invite_until > Date.now() ? 'Password setup made, not used yet' : 'The password setup is too old. Send a new one.') : p.last ? 'Last logged in ' + ago(p.last) : 'Set up, not logged in yet') + '</span>'
-      + '<div class="bar-btns"><button class="act" type="submit">Save</button><button class="act alt" type="button" data-do="invite">Send password setup</button><button class="act no" type="button" data-do="remove">Remove</button></div></form>').join('')
+      + '<span class="when">' + (!p.ready ? 'No password yet. Press New password.' : p.last ? 'Last logged in ' + ago(p.last) : 'Not logged in yet') + '</span>'
+      + '<div class="bar-btns"><button class="act" type="submit">Save</button><button class="act alt" type="button" data-do="password">New password</button><button class="act no" type="button" data-do="remove">Remove</button></div></form>').join('')
       : '<p class="none">No employees yet. Add the first one above.</p>';
   }
   function drawGroups() {
@@ -399,22 +401,22 @@
   }
   async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); } if (b) b.disabled = false; }
 
-  function showInvite(d) {
-    $('invHead').textContent = d.texted ? 'The password setup was texted to ' + d.name + '.' : 'Send this to ' + d.name + ':';
-    $('invText').textContent = d.text;
-    $('invSms').hidden = d.texted; $('invSms').href = 'sms:' + d.phone + '?&body=' + encodeURIComponent(d.text);
-    $('invMail').href = 'mailto:' + encodeURIComponent(d.email).replace('%40', '@') + '?subject=' + encodeURIComponent('Your Work House staff login') + '&body=' + encodeURIComponent(d.text);
-    $('invCopy').textContent = 'Copy the message'; $('inv').hidden = false; $('inv').scrollIntoView({ block: 'center' });
+  let invMsg = '';
+  function showPassword(d) {
+    invMsg = 'The Work House staff login: ' + d.link + '\nName: ' + d.username + '\nPassword: ' + d.password + '\nYou can change the password on the Settings page after you log in.';
+    $('invHead').textContent = 'Login for ' + d.name + ':';
+    $('invName').textContent = d.username; $('invPw').textContent = d.password;
+    $('invCopy').textContent = 'Copy the login'; $('inv').hidden = false; $('inv').scrollIntoView({ block: 'center' });
   }
-  $('invCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('invText').textContent); $('invCopy').textContent = 'Copied'; } catch (x) { prompt('Copy this message:', $('invText').textContent); } });
-  $('invHide').addEventListener('click', () => { $('inv').hidden = true; $('invText').textContent = ''; });
-  $('addForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act($('add'), async () => { const d = await call('/staff/people', { name: f.person.value, phone: f.phone.value, email: f.email.value, group: f.group.value }); f.reset(); await load(); showInvite(d); }); });
+  $('invCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(invMsg); $('invCopy').textContent = 'Copied'; } catch (x) { prompt('Copy this:', invMsg); } });
+  $('invHide').addEventListener('click', () => { $('inv').hidden = true; $('invName').textContent = $('invPw').textContent = invMsg = ''; });
+  $('addForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act($('add'), async () => { const d = await call('/staff/people', { name: f.person.value, phone: f.phone.value, email: f.email.value, group: f.group.value }); f.reset(); await load(); showPassword(d); }); });
   $('list').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { await call('/staff/people/' + f.dataset.id, { action: 'save', phone: f.phone.value, email: f.email.value, group: f.group.value }); await load(); }); });
   $('list').addEventListener('click', e => {
     const b = e.target.closest('[data-do]'); if (!b) return;
     const { id, name } = b.closest('form').dataset, action = b.dataset.do;
-    if (!confirm(action === 'invite' ? 'Send password setup to ' + name + '? If they already have a password, it stops working right away.' : 'Remove ' + name + '? They are logged out right away and can no longer log in.')) return;
-    act(b, async () => { const d = await call('/staff/people/' + id, { action }); await load(); if (action === 'invite') showInvite(d); });
+    if (!confirm(action === 'password' ? 'Make a new password for ' + name + '? The old one stops working right away.' : 'Remove ' + name + '? They are logged out right away and can no longer log in.')) return;
+    act(b, async () => { const d = await call('/staff/people/' + id, { action }); await load(); if (action === 'password') showPassword(d); });
   });
   const saveGroup = (f, id) => call('/staff/groups' + (id ? '/' + id : ''), { action: 'save', name: f.elements.name.value, pages: [...f.querySelectorAll('[name=pages]:checked')].map(x => x.value) });
   $('newGroup').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => { await saveGroup(e.target); await load(); }); });

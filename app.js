@@ -29,6 +29,7 @@
     lang: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     install: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3"/>',
     policy: '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',
+    me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[k] + '</svg>';
@@ -50,9 +51,9 @@
   // Staff pages have their own bar instead of the public header: one row with every option and Log out.
   // It comes from the service: the pages this person's position has. Only our own staff pages can be in it.
   const S = {
-    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', out: 'Log out', menu: 'Staff menu',
+    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', settings: 'Settings', out: 'Log out', menu: 'Staff menu',
           over: 'Overview', ajobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' },
-    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', out: 'Cerrar sesión', menu: 'Menú del personal',
+    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal',
           over: 'Resumen', ajobs: 'Trabajos', people: 'Empleados', groups: 'Puestos', pages: 'Páginas', safe: 'Seguridad' }
   };
   // shorter names on phones and smaller windows, so the row fits next to Log out
@@ -69,9 +70,11 @@
   function staffBar() {
     const head = document.querySelector('header.top'), lang = document.documentElement.lang === 'es' ? 'es' : 'en', t = { ...S[lang], ...(window.innerWidth < 1100 && SHORT[lang]) }, list = links();
     const old = head.querySelector('.snav'), was = old ? old.scrollLeft : 0;
+    const own = list.find(l => l.name === 'settings'); // stays in sight next to Log out
     document.body.classList.add('staffpage');
     head.innerHTML = '<div class="sbar"><a class="shome" href="' + (list.length ? list[0].href : 'staff.html') + '" aria-label="The Work House">' + svg('home') + '</a>'
-      + '<nav class="snav" aria-label="' + t.menu + '">' + list.map(l => '<a href="' + l.href + '"' + (l.on ? ' class="on" aria-current="page"' : '') + '>' + t[l.name] + '</a>').join('') + '</nav>'
+      + '<nav class="snav" aria-label="' + t.menu + '">' + list.filter(l => l !== own).map(l => '<a href="' + l.href + '"' + (l.on ? ' class="on" aria-current="page"' : '') + '>' + t[l.name] + '</a>').join('') + '</nav>'
+      + (own ? '<a class="sme' + (own.on ? ' on' : '') + '" href="' + own.href + '"' + (own.on ? ' aria-current="page"' : '') + ' aria-label="' + t.settings + '" title="' + t.settings + '">' + svg('me') + '<span>' + t.settings + '</span></a>' : '')
       + '<button class="sout" type="button" data-logout>' + t.out + '</button></div>';
     // on a phone the row slides sideways; keep the page you are on in sight
     const nav = head.querySelector('.snav'), on = nav.querySelector('.on');

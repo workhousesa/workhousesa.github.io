@@ -389,8 +389,11 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 .snav a { flex: none; display: flex; align-items: center; padding: 4px 11px 0; color: #fff; text-decoration: none; font-weight: 700; font-size: .95rem; white-space: nowrap; border-bottom: 4px solid transparent; }
 .snav a:hover { background: rgba(255,255,255,.1); }
 .snav a.on { border-bottom-color: #ffbe2e; background: rgba(255,255,255,.12); }
+.sme { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 11px 0; color: #fff; text-decoration: none; font-weight: 700; font-size: .95rem; border-bottom: 4px solid transparent; }
+.sme svg { width: 22px; height: 22px; } .sme:hover { background: rgba(255,255,255,.1); } .sme.on { border-bottom-color: #ffbe2e; background: rgba(255,255,255,.12); }
+@media (max-width: 1099px) { .sme span { display: none; } }
 .sout { flex: none; align-self: center; margin-left: 10px; min-height: 40px; padding: 0 14px; border: 1px solid #fff; border-radius: 6px; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; white-space: nowrap; }
 .sout:hover { background: #fff; color: #162e51; }
-@media (max-width: 599px) { .sbar { padding: 0 8px; } .shome { width: 34px; } .shome svg { width: 24px; height: 24px; } .snav a { padding: 4px 8px 0; font-size: .92rem; } .sout { margin-left: 6px; padding: 0 9px; font-size: .88rem; } }
+@media (max-width: 599px) { .sbar { padding: 0 8px; } .shome { display: none; } .sme { padding: 4px 8px 0; } .snav a { padding: 4px 8px 0; font-size: .92rem; } .sout { margin-left: 6px; padding: 0 9px; font-size: .88rem; } }
 .sbar :focus-visible { outline: 3px solid #ffbe2e; outline-offset: -3px; }
 .pagecode { color: #5b6670; font-size: .82rem; margin: 28px 0 0; }

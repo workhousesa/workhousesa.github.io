@@ -6,6 +6,7 @@
 // Staff (send the token from /login as "Authorization: Bearer <token>"):
 //   POST /login   {name, password}       answers {token} that works for 12 hours. The manager leaves the name empty
 //                                        (or "manager") and uses STAFF_PASSWORD; employees use their own name and password
+//   GET  /staff/me                       your own account;  POST /staff/me {action: contact | login, ...} changes it
 //   POST /logout                         ends this login on the service too, so its ticket is worthless afterwards
 //   GET  /staff/jobs                     every job: waiting, approved, turned down
 //   POST /staff/jobs/<id> {action, until}  action: approve | reject | remove.  until: YYYY-MM-DD, last day it shows
@@ -17,8 +18,8 @@
 //   GET  /staff/log                      logins, wrong passwords and changes to the employee list
 //   POST /staff/logout-all               ends every login, the manager's too
 //   GET  /staff/admin                    employees, positions, pages and their checks, visits, counts
-//   POST /staff/people {name, phone, email, group}   adds one and makes a set-up link (texted when Twilio is set up)
-//   POST /staff/people/<id> {action}     action: invite (new link, the old password stops) | save {phone, email, group} | remove
+//   POST /staff/people {name, phone, email, group}   adds one and answers their first {password}, shown once
+//   POST /staff/people/<id> {action}     action: password (a new one, the old one stops) | save {phone, email, group} | remove
 //   POST /staff/groups {name, pages}     adds a position;  /staff/groups/<id> {action: save | remove}
 //   POST /staff/pages {action}           check: look at the pages now | lock: accept them as they are now
 // Everyone:
@@ -27,7 +28,8 @@
 //   GET  /staff/open?page=<key>          every staff page asks this first: may this person open it, and is it really our page?
 //
 // Settings in Cloudflare (Settings > Variables and Secrets):
-//   STAFF_PASSWORD   (secret)  the manager's login password
+//   STAFF_PASSWORD   (secret)  the manager's emergency key: with the name "manager" it always works, also after the
+//                              manager picked an own username and password on the Settings page
 //   TWILIO_SID, TWILIO_TOKEN (secrets), TWILIO_FROM, ALERT_TO   for the text message alert, e.g. +12105551234.
 //   REPORT_TO        where reports are emailed; more than one address with commas between. Each one must be a
 //                    confirmed "destination address" in Cloudflare Email Service. REPORT_FROM is in wrangler.jsonc.
@@ -61,7 +63,8 @@ const PAGES = [
   { key: "jobs", file: "staff-jobs.html", name: "Job posts", about: "Approve, turn down and take down jobs" },
   { key: "incident", file: "staff-report.html?kind=incident", name: "Incident report", about: "Write and send an incident report" },
   { key: "daily", file: "staff-report.html?kind=daily", name: "Daily report", about: "Write and send a daily report" },
-  { key: "reports", file: "staff-reports.html", name: "Reports", about: "Find, read, download and print everyone's reports. They cannot change a report" }
+  { key: "reports", file: "staff-reports.html", name: "Reports", about: "Find, read, download and print everyone's reports. They cannot change a report" },
+  { key: "settings", file: "staff-settings.html", name: "Settings", everyone: true }
 ];
 const FILES = ["staff.html", "staff-setup.html", ...new Set(PAGES.map(p => p.file.split("?")[0]))];
 const SHARED = ["api.js", "staff-guard.js", "staff.js", "app.js", "official.css"]; // used by every staff page
@@ -80,6 +83,8 @@ export class JobStore {
       id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL UNIQUE,
       salt TEXT NOT NULL, hash TEXT NOT NULL, created INTEGER NOT NULL, last INTEGER,
       phone TEXT, email TEXT, grp TEXT, invite TEXT, invite_until INTEGER)`);
+    // the manager has an account here too, with no password until one is picked on the Settings page
+    this.sql.exec("INSERT OR IGNORE INTO people (id, name, login, salt, hash, created) VALUES ('manager', 'Manager', 'manager', ?, '', ?)", crypto.randomUUID(), Date.now());
     this.sql.exec("CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, page TEXT NOT NULL, views INTEGER NOT NULL, visits INTEGER NOT NULL, PRIMARY KEY (day, page))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS locks (file TEXT PRIMARY KEY, code TEXT, locked INTEGER, seen TEXT, checked INTEGER)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, pages TEXT NOT NULL)");
@@ -203,7 +208,7 @@ export class JobStore {
     if (op === "admin") {
       const n = (q, ...x) => this.sql.exec(q, ...x).one().n;
       return Response.json({
-        people: this.sql.exec("SELECT id, name, created, last, phone, email, grp, hash != '' AS ready, invite_until FROM people ORDER BY login").toArray(),
+        people: this.sql.exec("SELECT id, name, created, last, phone, email, grp, hash != '' AS ready, invite_until, login FROM people WHERE id != 'manager' ORDER BY name").toArray(),
         groups: this.sql.exec("SELECT id, name, pages FROM groups ORDER BY name").toArray().map(g => ({ ...g, pages: JSON.parse(g.pages) })),
         visits: this.sql.exec("SELECT day, page, views, visits FROM visits WHERE day >= ? ORDER BY day", a.since).toArray(),
         online: n("SELECT COUNT(DISTINCT who) AS n FROM sessions WHERE seen > ?", Date.now() - 15 * 60000),
@@ -242,23 +247,40 @@ export class JobStore {
     }
     if (op === "invited") return Response.json(this.sql.exec("SELECT id, name FROM people WHERE invite = ? AND invite_until > ?", a.invite, Date.now()).toArray()[0] || null);
     if (op === "setUp") { // works once: the link is used up in the same step
-      const p = this.sql.exec("SELECT id, name FROM people WHERE invite = ? AND invite_until > ?", a.invite, Date.now()).toArray()[0];
+      const p = this.sql.exec("SELECT id, name, login FROM people WHERE invite = ? AND invite_until > ?", a.invite, Date.now()).toArray()[0];
       if (p) this.sql.exec("UPDATE people SET salt = ?, hash = ?, invite = NULL, invite_until = NULL WHERE id = ?", a.salt, a.hash, p.id);
       return Response.json(p || null);
     }
-    if (op === "personByName") return Response.json(this.sql.exec("SELECT id, name, salt, hash FROM people WHERE login = ?", a.login).toArray()[0] || null);
-    if (op === "personById") return Response.json(this.sql.exec("SELECT p.id, p.name, p.salt, p.phone, p.email, p.grp, g.pages FROM people p LEFT JOIN groups g ON g.id = p.grp WHERE p.id = ?", a.id).toArray()[0] || null);
+    if (op === "personByName") return Response.json(this.sql.exec("SELECT id, name, salt FROM people WHERE login = ?", a.login).toArray()[0] || null);
+    if (op === "verify") {
+      const p = this.sql.exec("SELECT salt, hash FROM people WHERE id = ?", a.id).toArray()[0];
+      return Response.json({ ok: !!p && !!p.hash && same(p.hash.startsWith("own:") ? await slow(p.salt, a.password) : await scramble(p.salt, a.password), p.hash) });
+    }
+    if (op === "account") { // someone changes their own account
+      if (this.sql.exec("SELECT id FROM people WHERE id != ? AND (login = ? OR lower(name) = ?)", a.id, a.login, a.login).toArray().length) return Response.json({ error: "That username is taken. Please choose another one." }, { status: 409 });
+      if (a.password) {
+        const salt = b64(crypto.getRandomValues(new Uint8Array(18))), hash = await slow(salt, a.password);
+        this.sql.exec("UPDATE people SET salt = ?, hash = ?, invite = NULL, invite_until = NULL WHERE id = ?", salt, hash, a.id);
+        this.sql.exec("DELETE FROM sessions WHERE who = ?", a.id); // every other phone or computer is logged out
+      }
+      this.sql.exec("UPDATE people SET login = ? WHERE id = ?", a.login, a.id);
+      return Response.json({ ok: true });
+    }
+    if (op === "contact") { this.sql.exec("UPDATE people SET name = ?, phone = ?, email = ? WHERE id = ?", a.name, a.phone, a.email, a.id); return Response.json({ ok: true }); }
+    if (op === "personById") return Response.json(this.sql.exec("SELECT p.id, p.name, p.login, p.hash LIKE 'own:%' AS own, p.salt, p.phone, p.email, p.grp, g.pages FROM people p LEFT JOIN groups g ON g.id = p.grp WHERE p.id = ?", a.id).toArray()[0] || null);
     if (op === "personSeen") { this.sql.exec("UPDATE people SET last = ? WHERE id = ?", Date.now(), a.id); return Response.json({ ok: true }); }
     if (op === "personAdd") {
       if (this.sql.exec("SELECT COUNT(*) AS n FROM people").one().n >= 100) return Response.json({ error: "The list is full. Remove someone first." }, { status: 400 });
-      if (this.sql.exec("SELECT id FROM people WHERE login = ?", a.login).toArray().length) return Response.json({ error: "That name is already on the list. Add a last name or initial." }, { status: 409 });
+      if (this.sql.exec("SELECT id FROM people WHERE login = ? OR lower(name) = ?", a.login, a.login).toArray().length) return Response.json({ error: "That name is already on the list. Add a last name or initial." }, { status: 409 });
       this.sql.exec("INSERT INTO people (id, name, login, salt, hash, created, phone, email, grp) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?)", a.id, a.name, a.login, a.salt, Date.now(), a.phone, a.email, a.grp);
       return Response.json({ ok: true });
     }
-    if (op === "personInvite" || op === "personRemove") {
+    if (op === "personPassword" || op === "personRemove") {
       if (!this.sql.exec("SELECT id FROM people WHERE id = ?", a.id).toArray().length) return Response.json({ error: "That person is no longer on the list." }, { status: 404 });
-      if (op === "personInvite") this.sql.exec("UPDATE people SET salt = ?, hash = '', invite = ?, invite_until = ? WHERE id = ?", a.salt, a.invite, Date.now() + 2 * DAY, a.id);
-      else this.sql.exec("DELETE FROM people WHERE id = ?", a.id);
+      if (op === "personPassword") {
+        this.sql.exec("UPDATE people SET salt = ?, hash = ?, invite = NULL, invite_until = NULL WHERE id = ?", a.salt, a.hash, a.id);
+        this.sql.exec("DELETE FROM sessions WHERE who = ?", a.id);
+      } else this.sql.exec("DELETE FROM people WHERE id = ?", a.id);
       return Response.json({ ok: true });
     }
     return Response.json({ error: "unknown op" }, { status: 400 });
@@ -289,7 +311,7 @@ async function ticket(env, id, salt) {
 // the pages a person may open: the manager all of them, others what their position has ticked
 function allowed(manager, ticked) {
   const keys = JSON.parse(ticked || "[]");
-  return PAGES.filter(p => manager || (!p.manager && keys.includes(p.key))).map(({ key, file, name }) => ({ key, file, name }));
+  return PAGES.filter(p => manager || p.everyone || (!p.manager && keys.includes(p.key))).map(({ key, file, name }) => ({ key, file, name }));
 }
 // the menu: for the manager, jobs are in the Admin page, so the employees' job page is left out (it still opens)
 const menuOf = (manager, pages) => manager ? pages.filter(p => p.key !== "jobs") : pages;
@@ -299,11 +321,11 @@ async function whoIs(env, request) {
   const [id, exp, sid, sig] = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").split(".");
   if (!id || !exp || !sid || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return null;
   const manager = id === "manager";
-  const p = manager ? { id, name: "Manager", salt: "", pages: "[]" } : await (await store(env, { op: "personById", id })).json();
+  const p = await (await store(env, { op: "personById", id })).json();
   if (!p || !same(sig, await sign(env, `${id}.${exp}.${sid}.${p.salt}`))) return null;
   if (!(await (await store(env, { op: "session", sid, who: id })).json()).open) return null;
   const pages = allowed(manager, p.pages);
-  return { id, name: p.name, manager, sid, pages, can: k => pages.some(x => x.key === k) };
+  return { id, name: p.name, login: p.login, phone: p.phone, email: p.email, own: !!p.own, manager, sid, pages, can: k => pages.some(x => x.key === k) };
 }
 // Employee passwords are made here, 12 random letters and numbers (no look-alikes such as 0/o and 1/l),
 // so they cannot be guessed. Capitals, spaces and dashes don't matter when typing one.
@@ -317,6 +339,22 @@ async function scramble(salt, password) {
   const k = await crypto.subtle.importKey("raw", enc.encode(salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64(await crypto.subtle.sign("HMAC", k, enc.encode(password.toLowerCase().replace(/[^a-z0-9]/g, ""))));
 }
+// A password someone picks themselves is easier to guess, so it is scrambled 100,000 times over. It counts exactly as
+// typed. This runs in the store, which is allowed the computing time.
+async function slow(salt, password) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  return "own:" + b64(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, k, 256));
+}
+// what is wrong with a picked password, or ""
+function weak(password, names) {
+  const p = password.toLowerCase(), plain = p.replace(/[^a-z0-9]/g, "");
+  if (password.length < 10) return "The new password needs at least 10 characters. Three or four words work well.";
+  if (password.length > 200) return "The new password is too long.";
+  if (new Set(p).size < 5 || /^(0?123456789|1234567890|qwertyuiop|password)/.test(plain) || /^(password|workhouse|theworkhouse|sanantonio)\d*$/.test(plain)) return "That password is too easy to guess. Please choose another one.";
+  if (names.some(n => n && n.length > 2 && plain.replace(/\d/g, "") === n.toLowerCase().replace(/[^a-z]/g, ""))) return "The password cannot be your name.";
+  return "";
+}
+const emergency = async (env, password) => same(await sign(env, "check:" + password.trim()), await sign(env, "check:" + env.STAFF_PASSWORD.trim()));
 async function freshPassword() {
   const password = newPassword(), salt = b64(crypto.getRandomValues(new Uint8Array(18)));
   return { password, salt, hash: await scramble(salt, password) };
@@ -364,13 +402,15 @@ async function checkPages(env, { now, lock, by } = {}) {
   return { problem, files: FILES.map(f => ({ file: f, state: judge(locks[f]), code: short(locks[f]?.seen), lock: short(locks[f]?.code), checked: locks[f]?.checked || 0, locked: locks[f]?.locked || 0 })) };
 }
 
-// ---- set-up links for new employees: a long random code, only its scrambled form is kept, works once, for 2 days
-async function invite(env, person) {
-  const code = b64(crypto.getRandomValues(new Uint8Array(24)));
-  const r = await store(env, { op: "personInvite", id: person.id, salt: b64(crypto.getRandomValues(new Uint8Array(18))), invite: await hex(enc.encode(code)) });
+// ---- the first password of an employee: shown to the manager once, only its scrambled form is kept. The employee can
+// change it on the Settings page. Making a new one stops the old one and logs the person out everywhere
+async function firstPassword(env, person) {
+  const f = await freshPassword();
+  const r = await store(env, { op: "personPassword", id: person.id, salt: f.salt, hash: f.hash });
   if (!r.ok) return null;
-  const text = `The Work House: hi ${person.name}, set up your staff login here. The link works once, for 2 days: ${env.SITE}staff-setup.html#${code}`;
-  return { name: person.name, phone: person.phone || "", email: person.email || "", text, link: env.SITE + "staff-setup.html#" + code, texted: !!person.phone && await sendText(env, person.phone, text) };
+  // someone who picked another username must log in with that one
+  const username = !person.login || person.login === person.name.toLowerCase() ? person.name : person.login;
+  return { name: person.name, username, password: f.password, link: env.SITE + "staff.html" };
 }
 // US numbers as +1..., "" when empty, null when it is not a phone number
 function phoneOf(v) {
@@ -480,16 +520,15 @@ export default {
         const who = login || "manager", count = { op: "limit", k: "wrong:" + who, max: 30, ms: 3600000 };
         if ((await (await store(env, { ...count, peek: true })).json()).limited) return json({ error: "Too many wrong passwords for this name. Wait an hour." }, 429);
         const wrong = async () => { await store(env, count); await note(env, who, "Wrong name or password"); return json({ error: "Wrong name or password." }, 401); };
-        if (!login || login === "manager") {
-          if (!same(await sign(env, "check:" + password), await sign(env, "check:" + env.STAFF_PASSWORD))) return wrong();
-          await note(env, "Manager", "Logged in");
-          return json({ ...await ticket(env, "manager", ""), name: "Manager", manager: true, pages: menuOf(true, allowed(true)) });
-        }
-        const p = await (await store(env, { op: "personByName", login })).json();
-        if (!p || !same(await scramble(p.salt, password), p.hash)) return wrong();
-        await note(env, p.name, "Logged in");
-        await store(env, { op: "personSeen", id: p.id });
-        return json({ ...await ticket(env, p.id, p.salt), name: p.name, manager: false, pages: allowed(false, (await (await store(env, { op: "personById", id: p.id })).json())?.pages) });
+        const given = password.slice(0, 200);
+        const p = await (await store(env, login ? { op: "personByName", login } : { op: "personById", id: "manager" })).json();
+        const own = !!p && (await (await store(env, { op: "verify", id: p.id, password: given })).json()).ok;
+        const key = !own && (!login || login === "manager" || p?.id === "manager") && await emergency(env, given);
+        if (!own && !key) return wrong();
+        const me = await (await store(env, { op: "personById", id: key ? "manager" : p.id })).json(), manager = me.id === "manager";
+        await note(env, me.name, key ? "Logged in with the password from Cloudflare" : "Logged in");
+        await store(env, { op: "personSeen", id: me.id });
+        return json({ ...await ticket(env, me.id, me.salt), name: me.name, manager, pages: menuOf(manager, allowed(manager, me.pages)) });
       }
 
       if (url.pathname === "/visit" && request.method === "POST") {
@@ -509,7 +548,8 @@ export default {
         const p = await (await store(env, { op: "setUp", invite: code, salt: f.salt, hash: f.hash })).json();
         if (!p) return used;
         await note(env, p.name, "Set up their login");
-        return json({ name: p.name, password: f.password });
+        // someone who picked another username must log in with that one
+        return json({ name: p.login === p.name.toLowerCase() ? p.name : p.login, password: f.password });
       }
 
       if (url.pathname === "/logout" && request.method === "POST") {
@@ -529,6 +569,42 @@ export default {
           const c = (await checkPages(env)).files.find(f => f.file === page.file.split("?")[0]);
           // the Admin page opens anyway, because that is where a page is checked and locked
           return json({ ...answer, ok: c.state === "ok" || page.key === "admin", why: "check", state: c.state, code: c.code });
+        }
+        if (url.pathname === "/staff/me" && request.method === "GET") return json({ name: who.name, username: who.login, phone: who.phone || "", email: who.email || "", manager: who.manager, own: who.own });
+        if (url.pathname === "/staff/me" && request.method === "POST") {
+          const b = (await request.json().catch(() => null)) || {};
+          if (b.action === "contact") {
+            const phone = phoneOf(b.phone), email = emailOf(b.email);
+            // reports carry the name, so employees cannot change theirs; the manager can set the real name
+            const name = who.manager ? personName(b.name) : who.name;
+            if (!name) return json({ error: "Please type your name." }, 400);
+            if (phone === null) return json({ error: "Please check the phone number. It needs 10 digits." }, 400);
+            if (email === null) return json({ error: "Please check the email address." }, 400);
+            await store(env, { op: "contact", id: who.id, name, phone, email });
+            await note(env, name, "Changed their own details");
+            return json({ ok: true, name });
+          }
+          if (b.action === "login") {
+            const count = { op: "limit", k: "wrong:" + who.login, max: 30, ms: 3600000 }, current = String(b.current ?? "").slice(0, 200);
+            if ((await (await store(env, { ...count, peek: true })).json()).limited) return json({ error: "Too many wrong passwords. Wait an hour." }, 429);
+            if (!(await (await store(env, { op: "verify", id: who.id, password: current })).json()).ok && !(who.manager && await emergency(env, current))) {
+              await store(env, count); await note(env, who.name, "Wrong password on the Settings page");
+              return json({ error: "Your current password is not right." }, 400);
+            }
+            const login = personName(b.username).toLowerCase(), password = typeof b.password === "string" ? b.password : "";
+            if (!/^[\p{L}\p{N}][\p{L}\p{N} ._@'-]{2,59}$/u.test(login)) return json({ error: "The username needs at least 3 letters or numbers." }, 400);
+            if (login === "manager" && !who.manager) return json({ error: "That username is taken. Please choose another one." }, 409);
+            const bad = password && weak(password, [login, who.name]);
+            if (bad) return json({ error: bad }, 400);
+            if (password && password !== password.trim()) return json({ error: "The password cannot start or end with a space." }, 400);
+            if (!password && login === who.login) return json({ error: "Nothing was changed." }, 400);
+            const r = await store(env, { op: "account", id: who.id, login, password });
+            if (!r.ok) return json(await r.json(), r.status);
+            await note(env, who.name, "Changed their own " + [login !== who.login && "username", password && "password"].filter(Boolean).join(" and "));
+            const me = await (await store(env, { op: "personById", id: who.id })).json();
+            return json({ ok: true, username: login, ...(password && await ticket(env, who.id, me.salt)) });
+          }
+          return json({ error: "unknown action" }, 400);
         }
         if (url.pathname.startsWith("/staff/jobs") && !who.can("jobs")) return no();
         if (url.pathname === "/staff/jobs" && request.method === "GET") return json(await (await store(env, { op: "all", removed: who.manager })).json());
@@ -593,7 +669,7 @@ export default {
           if (area === "admin" && request.method === "GET") {
             const d = await (await store(env, { op: "admin", since: localDay(29) })).json();
             const days = Array.from({ length: 30 }, (_, n) => localDay(29 - n));
-            return json({ ...d, days, pages: PAGES.filter(p => !p.manager).map(({ key, name, about }) => ({ key, name, about })), check: await checkPages(env), texts: !!(env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM), emails: !!(env.EMAIL && env.REPORT_TO) });
+            return json({ ...d, days, pages: PAGES.filter(p => !p.manager && !p.everyone).map(({ key, name, about }) => ({ key, name, about })), check: await checkPages(env), texts: !!(env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM), emails: !!(env.EMAIL && env.REPORT_TO) });
           }
           if (request.method !== "POST") return json({ error: "not found" }, 404);
           const b = (await request.json().catch(() => null)) || {};
@@ -605,7 +681,7 @@ export default {
             const all = (await (await store(env, { op: "admin", since: "9" })).json()).groups, old = all.find(g => g.id === id);
             if (id && !old) return json({ error: "That position is no longer on the list." }, 404);
             if (b.action === "remove" && old) return pass(await store(env, { op: "groupRemove", id }), "Removed the position " + old.name);
-            const name = personName(b.name), pages = PAGES.filter(p => !p.manager && Array.isArray(b.pages) && b.pages.includes(p.key)).map(p => p.key);
+            const name = personName(b.name), pages = PAGES.filter(p => !p.manager && !p.everyone && Array.isArray(b.pages) && b.pages.includes(p.key)).map(p => p.key);
             if (!name) return json({ error: "Please type a name for the position." }, 400);
             return pass(await store(env, { op: "groupSave", id: id || crypto.randomUUID(), name, pages }), (id ? "Changed" : "Added") + " the position " + name + ": " + (pages.join(", ") || "no pages"));
           }
@@ -622,11 +698,11 @@ export default {
             const r = await store(env, { op: "personAdd", ...person, login: name.toLowerCase(), salt: crypto.randomUUID(), grp });
             if (!r.ok) return json(await r.json(), r.status);
             await note(env, who.name, "Added " + name);
-            return json(await invite(env, person));
+            return json(await firstPassword(env, person));
           }
           const person = await (await store(env, { op: "personById", id })).json();
-          if (!person) return json({ error: "That person is no longer on the list." }, 404);
-          if (b.action === "invite") { await note(env, who.name, "Made a new set-up link for " + person.name); return json(await invite(env, person)); }
+          if (!person || id === "manager") return json({ error: "That person is no longer on the list." }, 404);
+          if (b.action === "password") { await note(env, who.name, "Made a new password for " + person.name); return json(await firstPassword(env, person)); }
           if (b.action === "save") return pass(await store(env, { op: "personSave", id, phone, email, grp }), "Changed " + person.name);
           if (b.action === "remove") return pass(await store(env, { op: "personRemove", id }), "Removed " + person.name);
           return json({ error: "unknown action" }, 400);
