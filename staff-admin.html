@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://workers-home.megabitzco.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
+<script src="api.js"></script>
+<script src="staff-guard.js"></script>
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="app/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Work House">
+<title>Admin · The Work House of San Antonio</title>
+<meta name="theme-color" content="#162e51">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700;900&family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1d2327; --muted: #5b6670; --paper: #fbf5ec; --card: #fff;
+    --brand: #1f4e5f; --accent: #e0892b; --line: #efe3d2; --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--paper); line-height: 1.55; }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header.top { position: sticky; top: 0; z-index: 10; background: var(--brand); color: #fff; }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; }
+  .logo { font-weight: 800; font-size: 1.2rem; text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .logo svg { width: 28px; height: 28px; }
+  .logo-sub { font-weight: 600; opacity: .8; font-size: .85rem; }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .lang { font-family: inherit; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 6px 12px; font-size: .9rem; cursor: pointer; text-decoration: none; }
+  .lang:hover { background: rgba(255,255,255,.12); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: #1d1206; font-weight: 800; text-decoration: none; border-radius: 999px; padding: 12px 22px; border: 0; font: inherit; font-weight: 800; cursor: pointer; transition: transform .15s ease; }
+  .btn:hover { transform: translateY(-2px); }
+  .btn.small { padding: 7px 14px; font-size: .95rem; }
+  .btn.white { background: #fff; color: var(--brand); }
+
+  .hero { color: #fff; padding: 48px 0 56px;
+    background: radial-gradient(ellipse 70% 70% at 90% 100%, rgba(255,170,90,.5), transparent 70%), linear-gradient(170deg, #1f4e5f, #2c5a6a 55%, #7a5a4a 90%); }
+  .hero h1 { font-weight: 900; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; margin: 0 0 12px; }
+  .hero p { font-size: 1.15rem; max-width: 60ch; margin: 0; opacity: .95; }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .jump a { text-decoration: none; background: rgba(0,0,0,.2); padding: 7px 14px; border-radius: 999px; font-weight: 700; font-size: .92rem; }
+  .jump a:hover { background: rgba(0,0,0,.32); }
+
+  .urgent { margin-top: -26px; }
+  .urgent-card { background: #fff; border: 2px solid #e2574c; border-radius: var(--radius); padding: 22px 24px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+  .urgent-card h2 { margin: 0 0 12px; color: #b3362c; font-size: 1.3rem; }
+  .urgent-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .ucall { display: block; text-decoration: none; background: #fdf0ee; border-radius: 14px; padding: 14px 16px; }
+  .ucall b { display: block; font-size: 1.6rem; font-weight: 900; color: #b3362c; line-height: 1.1; }
+  .ucall span { font-size: .93rem; color: #4a3330; }
+
+  section.group { padding: 40px 0 8px; scroll-margin-top: 70px; }
+  .group h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: clamp(1.4rem, 3vw, 1.8rem); line-height: 1.2; }
+  .group h2 .gi { width: 44px; height: 44px; border-radius: 12px; background: #fde9d2; color: #b8562b; display: grid; place-items: center; flex: none; }
+  .group h2 .gi svg { width: 24px; height: 24px; }
+  .group .sub { color: var(--muted); margin: 0 0 18px; }
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .org { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; }
+  .org h3 { margin: 0 0 4px; font-size: 1.15rem; color: var(--brand); }
+  .org .what { margin: 0 0 12px; color: #4a4038; }
+  .badge { display: inline-block; background: #e8f0f2; color: var(--brand); font-size: .8rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; margin: 0 6px 10px 0; }
+  .badge.sw { background: #fde9d2; color: #8f3f1d; }
+  .org dl { margin: 0 0 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: .95rem; }
+  .org dt { color: var(--muted); font-weight: 700; }
+  .org dd { margin: 0; }
+  .org .acts { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+  .act { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 800; font-size: .92rem; border-radius: 999px; padding: 8px 14px; background: var(--accent); color: #1d1206; }
+  .act.alt { background: #fff; color: var(--brand); border: 1px solid var(--line); }
+  .act svg { width: 16px; height: 16px; }
+
+  .ours { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .ours-col { background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--accent); border-radius: var(--radius); padding: 20px 22px; }
+  .ours-h { margin: 0 0 12px; font-size: 1.1rem; color: var(--brand); }
+  .swk { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .swk:first-child { border-top: 0; padding-top: 0; }
+  .swk .av { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 900; }
+  .swk b { display: block; font-size: 1.05rem; }
+  .swk .role { color: #b8562b; font-weight: 700; font-size: .9rem; }
+  .swk p { margin: 4px 0 8px; color: #4a4038; font-size: .95rem; }
+  .up { padding: 12px 0; border-top: 1px solid var(--line); }
+  .up:first-child { border-top: 0; padding-top: 0; }
+  .up time { display: inline-block; background: #fde9d2; color: #8f3f1d; font-weight: 800; font-size: .8rem; padding: 2px 10px; border-radius: 999px; }
+  .up b { display: block; margin: 6px 0 2px; font-size: 1.05rem; }
+  .up p { margin: 0; color: #4a4038; }
+  .empty { background: #fff7ec; border: 2px dashed #f1c48e; border-radius: 14px; padding: 18px; text-align: center; color: #8f3f1d; }
+  .empty p { margin: 0 0 10px; }
+  @media (max-width: 820px) { .ours { grid-template-columns: 1fr; } }
+  .note { margin: 40px 0 0; background: #fff7ec; border: 1px solid #f1d6b4; border-radius: var(--radius); padding: 20px 22px; color: #4a4038; }
+  .back { background: var(--brand); color: #fff; border-radius: 22px; padding: 32px; margin: 32px 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+  .back h2 { margin: 0 0 4px; }
+  .back p { margin: 0; opacity: .9; }
+  footer { padding: 28px 0 40px; color: var(--muted); font-size: .9rem; text-align: center; }
+
+  @media (max-width: 820px) {
+    .urgent-grid, .cards { grid-template-columns: 1fr; }
+    .logo-sub { display: none; }
+  }
+  .pol { max-width: 820px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+  .toc a { text-decoration: none; font-weight: 700; background: #e7f2f5; color: #162e51; padding: 7px 12px; border-radius: 8px; }
+  .pol section { padding: 28px 0 8px; scroll-margin-top: 90px; border-top: 1px solid var(--line); }
+  .pol section:first-of-type { border-top: 0; }
+  .pol h2 { margin: 0 0 12px; font-size: 1.5rem; }
+  .pol h3 { margin: 18px 0 6px; font-size: 1.1rem; color: #162e51; }
+  .pol p, .pol li { color: #333; }
+  .pol ul { padding-left: 22px; }
+  .pol li { margin: 6px 0; }
+  .callout { background: #faf3d1; border-left: 8px solid #ffbe2e; border-radius: 8px; padding: 16px 18px; margin: 12px 0; }
+  .callout b { display: block; font-size: 1.15rem; margin-bottom: 4px; }
+  .updated { color: var(--muted); font-size: .92rem; }
+  .staff { max-width: 980px; padding-top: 28px; padding-bottom: 40px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+  .login { max-width: 420px; margin: 0 auto; }
+  .login h2 { margin: 0 0 6px; }
+  .login p { color: var(--muted); margin: 0 0 18px; }
+  .field { display: block; margin-bottom: 14px; }
+  .field span { display: block; font-weight: 700; margin-bottom: 4px; }
+  .field input { width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #565c65; border-radius: 8px; }
+  .field input:focus { outline: 4px solid #2491ff; }
+  .msg { margin: 0 0 14px; padding: 12px 14px; border-radius: 8px; font-weight: 700; }
+  .msg.err { background: #f4e3db; border-left: 6px solid #b50909; }
+  .msg.ok { background: #ecf3ec; border-left: 6px solid #00a91c; }
+  .wide { width: 100%; justify-content: center; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+  .bar h1 { margin: 0; font-size: 2rem; }
+  .bar .sub { background: none; padding: 0; color: var(--muted); margin: 4px 0 0; color: var(--muted); }
+  .bar-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .staff h2 { font-size: 1.3rem; margin: 26px 0 12px; display: flex; align-items: center; gap: 8px; }
+  .count { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px; background: #162e51; color: #fff; font-size: .9rem; }
+  .list { display: grid; gap: 12px; }
+  .post { background: #fff; border: 1px solid var(--line); border-left: 8px solid #005ea2; border-radius: 10px; padding: 18px 20px; }
+  .post.day { border-left-color: #e5a000; }
+  .post.pending { box-shadow: 0 0 0 2px #ffbe2e inset; }
+  .post .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .tag { font-weight: 800; font-size: .78rem; text-transform: uppercase; padding: 3px 9px; border-radius: 4px; background: #e7f2f5; }
+  .post.day .tag { background: #faf3d1; }
+  .when { color: var(--muted); font-size: .88rem; }
+  .post h3 { margin: 0 0 2px; font-size: 1.2rem; color: #162e51; }
+  .post .biz { margin: 0 0 8px; font-weight: 700; color: var(--muted); }
+  .post dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 8px; }
+  .post dt { color: var(--muted); font-weight: 700; } .post dd { margin: 0; }
+  .post .det { margin: 0 0 10px; white-space: pre-wrap; }
+  .acts2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .acts2 label { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: .92rem; }
+  .acts2 input[type=date] { font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid #565c65; border-radius: 6px; }
+  .act.ok { background: #00a91c !important; color: #fff !important; }
+  .act.no { background: #fff !important; color: #b50909 !important; border: 1px solid #b50909 !important; }
+  .act { border: 0; cursor: pointer; font: inherit; font-weight: 800; }
+  .act:disabled { opacity: .5; }
+  .act[hidden] { display: none; }
+  .none { color: var(--muted); background: #f0f0f0; border-radius: 10px; padding: 16px; margin: 0; }
+  .old { margin-top: 26px; } .old summary { cursor: pointer; font-weight: 800; font-size: 1.1rem; }
+  .old .list { margin-top: 12px; }
+  @media (max-width: 600px) { .acts2 .act { flex: 1 1 auto; justify-content: center; } }
+  .add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+  .add .field { flex: 1 1 240px; margin: 0; }
+  .person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .secp { margin: 0 0 12px; color: var(--muted); }
+  .logl { margin-top: 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+  .logl p { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .logl p:last-child { border-bottom: 0; }
+  .logl .bad { color: #b50909; font-weight: 700; }
+  .newpw p { margin: 0 0 6px; }
+  .newpw .small { font-weight: 400; margin-bottom: 12px; }
+  .newpw .small { overflow-wrap: anywhere; }
+  .newpw code { display: block; font-size: 1.5rem; margin-bottom: 8px; user-select: all; }
+  [hidden] { display: none !important; }
+  .jform { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 12px; } .jform .field { flex: 1 1 220px; } .jform .full { flex: 1 1 100%; }
+  .jform textarea { width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #565c65; border-radius: 8px; } .jform .bar-btns { flex: 1 1 100%; }
+  .post .jform { border-top: 1px solid var(--line); padding-top: 14px; } .post .jinfo { margin: 0 0 10px; color: var(--muted); overflow-wrap: anywhere; }
+  .nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 18px; }
+  .num { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .num b { display: block; font-size: 1.8rem; color: #162e51; line-height: 1.2; }
+  .num span { color: var(--muted); font-size: .95rem; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 130px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 0; }
+  .bars i { flex: 1; background: #005ea2; border-radius: 3px 3px 0 0; min-height: 2px; }
+  .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .88rem; margin: 6px 2px 14px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .field select { width: 100%; font: inherit; font-size: 16px; padding: 12px; min-height: 50px; border: 1px solid #565c65; border-radius: 8px; background: #fff; }
+  .person .field { margin: 0; flex: 1 1 180px; } .person h3 { flex: 1 1 100%; }
+  .checks { border: 0; padding: 0; margin: 0 0 14px; } .checks legend { font-weight: 700; margin-bottom: 4px; }
+  .checks label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; min-height: 44px; }
+  .checks input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; } .checks small { display: block; color: var(--muted); }
+  .good { color: #00711a; font-weight: 700; } .wrong { color: #b50909; font-weight: 700; }
+  code.c { font-size: 1rem; white-space: nowrap; }
+</style>
+<link rel="stylesheet" href="official.css">
+</head>
+<body class="helppage">
+
+<div class="idstrip"><div class="wrap">
+  <span><span data-i18n="idpriv">Privately operated men's dormitory. Not a government agency.</span></span>
+  <span class="util">
+    <a href="tel:+12108367736">(210) 836-7736</a>
+    <button class="util-lang" id="lang" type="button" aria-label="Cambiar a español">Español</button>
+  </span>
+</div></div>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+      <span>The Work House <small class="logo-sub">of San Antonio</small></span>
+    </a>
+    <nav class="menu" aria-label="Main">
+      <a href="index.html#mission" data-i18n="m1">Our Mission</a>
+      <a href="index.html#prices" data-i18n="m2">Find a Bed</a>
+      <a href="help.html" data-i18n="m3">Get Help</a>
+      <a href="jobs.html" data-i18n="m5">Find a Job</a>
+      <a href="post-job.html" data-i18n="m6">Post a Job</a>
+      <a href="involved.html" data-i18n="m4">Get Involved</a>
+    </nav>
+    <div class="top-actions">
+      <a class="btn small donate" href="involved.html?why=donate#reach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap staff">
+    <h1 id="title">Overview</h1>
+    <p class="msg err" id="err" role="alert" hidden></p>
+    <p class="msg err" id="pageWarn" hidden></p>
+
+    <section data-panel="over" hidden>
+      <div class="nums" id="nums"></div>
+      <h2>Site visits, last 30 days</h2>
+      <div class="bars" id="bars" role="img"></div>
+      <div class="axis"><span id="from"></span><span>Today</span></div>
+      <table><thead><tr><th>Page</th><th class="n">Today</th><th class="n">7 days</th><th class="n">30 days</th></tr></thead><tbody id="views"></tbody></table>
+      <p class="secp" style="margin-top:10px">The table counts how often each page was opened. A visit is one person looking around in one go. Nothing about the visitor is kept.</p>
+    </section>
+
+    <section data-panel="jobs" hidden>
+      <p class="secp">Employees can only approve, turn down and take down jobs. Here you can also add, change and put back jobs.</p>
+      <details class="old" id="newJobBox"><summary>Add a job</summary><form class="card jform" id="newJob"></form></details>
+      <h2>Waiting for approval <span class="count" id="nWait">0</span></h2><div class="list" id="jWait"></div>
+      <h2>On the job board <span class="count" id="nLive">0</span></h2><div class="list" id="jLive"></div>
+      <h2>Not on the board <span class="count" id="nOld">0</span></h2><div class="list" id="jOld"></div>
+    </section>
+
+    <section data-panel="people" hidden>
+      <div class="msg ok newpw" id="inv" role="status" hidden>
+        <p id="invHead"></p>
+        <p class="small" id="invText"></p>
+        <div class="bar-btns"><a class="act" id="invSms">Text it from my phone</a><a class="act" id="invMail">Email it</a><button class="act alt" type="button" id="invCopy">Copy the message</button><button class="act alt" type="button" id="invHide">Done</button></div>
+      </div>
+      <form class="card add" id="addForm">
+        <label class="field"><span>Name</span><input type="text" name="person" required maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First and last name"></label>
+        <label class="field"><span>Phone</span><input type="tel" name="phone" maxlength="20" autocomplete="off" placeholder="210-555-0000"></label>
+        <label class="field"><span>Email</span><input type="email" name="email" maxlength="120" autocomplete="off" placeholder="name@example.com"></label>
+        <label class="field"><span>Position</span><select name="group" required></select></label>
+        <button class="btn" type="submit" id="add">Add employee</button>
+      </form>
+      <h2>Employees <span class="count" id="n">0</span></h2>
+      <div class="list" id="list"></div>
+    </section>
+
+    <section data-panel="groups" hidden>
+      <p class="secp">Tick the pages each position may open. Everyone with that position gets those links in their menu, and no others.</p>
+      <div class="list" id="groups"></div>
+      <h2>New position</h2>
+      <form class="card" id="newGroup"></form>
+    </section>
+
+    <section data-panel="pages" hidden>
+      <p class="secp">Each page has a code made from everything in it. If even one letter changes, the code changes and no longer fits its lock, and the page stays closed for staff.</p>
+      <table><thead><tr><th>Page</th><th>Code now</th><th>Lock</th><th>Check</th></tr></thead><tbody id="locks"></tbody></table>
+      <p class="secp" id="checked" style="margin:10px 0 14px"></p>
+      <div class="bar-btns"><button class="act alt" type="button" id="checkNow">Check now</button><button class="act" type="button" id="lockNow">Lock the pages as they are</button></div>
+      <p class="secp" style="margin-top:14px">Only lock right after you had the website updated. If a page changed and nobody updated the site, do not lock it: find out why first.</p>
+    </section>
+
+    <section data-panel="safe" hidden>
+      <h2>Log everyone out</h2>
+      <p class="secp">Lost a phone, or not sure who is logged in? This logs out everyone, you too. Passwords stay the same.</p>
+      <button class="act no" type="button" id="allOut">Log everyone out</button>
+      <h2>Logins and changes</h2>
+      <div class="logl" id="log"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="policies.html#privacy" data-i18n="fpriv">Privacy</a> · <a href="policies.html#stay" data-i18n="fterms">Terms</a> · <a href="policies.html#property" data-i18n="fprop">Property policy</a></div>
+</footer>
+
+<script src="staff.js"></script>
+<script>
+  const { $, esc, ago, call, fail } = Staff;
+  let D = null;
+  const NAMES = { 'index.html': 'Home', 'help.html': 'Get Help', 'jobs.html': 'Find a Job', 'post-job.html': 'Post a Job', 'involved.html': 'Get Involved', 'policies.html': 'Policies',
+    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports' };
+  // the bar at the top links to the parts of this page: #tab-over, #tab-jobs ...
+  const TITLES = { over: 'Overview', jobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' };
+  function openTab() {
+    let t = location.hash.replace('#tab-', ''); if (!Object.hasOwn(TITLES, t)) t = 'over';
+    $('title').textContent = TITLES[t]; document.title = TITLES[t] + ' · Admin · The Work House';
+    document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== t; });
+    $('err').hidden = true; window.scrollTo({ top: 0, behavior: 'instant' });
+    if (t === 'safe') loadLog().catch(fail);
+  }
+  window.addEventListener('hashchange', openTab);
+
+  const options = now => '<option value="">Choose one</option>' + D.groups.map(g => '<option value="' + esc(g.id) + '"' + (g.id === now ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('');
+  const nicePhone = p => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
+  const ticks = on => '<fieldset class="checks"><legend>Pages</legend>' + D.pages.map(p => '<label><input type="checkbox" name="pages" value="' + esc(p.key) + '"' + (on.includes(p.key) ? ' checked' : '') + '><span>' + esc(p.name) + '<small>' + esc(p.about) + '</small></span></label>').join('') + '</fieldset>';
+  const groupForm = g => '<label class="field"><span>Position name</span><input type="text" name="name" required maxlength="60" autocomplete="off" value="' + esc(g ? g.name : '') + '"></label>' + ticks(g ? g.pages : [])
+    + '<div class="bar-btns"><button class="act" type="submit">' + (g ? 'Save' : 'Add position') + '</button>' + (g ? '<button class="act no" type="button" data-remove>Remove</button>' : '') + '</div>';
+
+  function drawOverview() {
+    const sum = (n, k, page) => D.visits.filter(v => D.days.slice(-n).includes(v.day) && (!page || v.page === page)).reduce((t, v) => t + v[k], 0);
+    $('nums').innerHTML = [[sum(1, 'visits'), 'visits today'], [sum(7, 'visits'), 'visits in 7 days'], [D.waiting, 'jobs waiting for approval'], [D.live, 'jobs on the board'], [D.reports, 'reports in 7 days'], [D.notEmailed, 'reports not emailed'], [D.people.length, 'employees'], [D.online, 'logged in now']]
+      .map(([n, t]) => '<div class="num"><b>' + n + '</b><span>' + t + '</span></div>').join('');
+    const per = D.days.map(d => D.visits.filter(v => v.day === d).reduce((t, v) => t + v.visits, 0)), top = Math.max(1, ...per);
+    const day = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    $('bars').innerHTML = per.map((n, i) => '<i style="height:' + Math.round(n / top * 100) + '%" title="' + day(D.days[i]) + ': ' + n + '"></i>').join('');
+    $('bars').setAttribute('aria-label', 'Visits per day, ' + sum(30, 'visits') + ' in 30 days, most in one day ' + Math.max(...per));
+    $('from').textContent = day(D.days[0]);
+    $('views').innerHTML = ['index.html', 'help.html', 'jobs.html', 'post-job.html', 'involved.html', 'policies.html'].map(p => '<tr><td>' + NAMES[p] + '</td>' + [1, 7, 30].map(n => '<td class="n">' + sum(n, 'views', p) + '</td>').join('') + '</tr>').join('');
+  }
+  let jobs = [];
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const jobForm = j => '<label class="field"><span>Kind</span><select name="type"><option value="day">Day work</option><option value="hire"' + (j && j.type === 'hire' ? ' selected' : '') + '>Job hire</option></select></label>'
+    + [['title', 'Job title', 100], ['biz', 'Business', 80], ['phone', 'Contact phone', 30], ['pay', 'Pay', 60], ['where', 'Where', 80]].map(([k, t, m]) => '<label class="field"><span>' + t + '</span><input name="' + k + '" maxlength="' + m + '" required value="' + esc(j ? j[k] : '') + '"></label>').join('')
+    + '<label class="field"><span>Show until</span><input type="date" name="until" value="' + esc(j && j.until || '') + '"></label><label class="field full"><span>Details (optional)</span><textarea name="details" rows="3" maxlength="600">' + esc(j ? j.details : '') + '</textarea></label>'
+    + '<div class="bar-btns"><button class="act" type="submit">' + (j ? 'Save the job' : 'Add to the job board') + '</button>' + (j ? '<button class="act alt" type="button" data-job="cancel">Cancel</button>' : '') + '</div>';
+  function drawJobs() {
+    const on = j => j.status === 'approved' && (!j.until || j.until >= today());
+    const btn = (a, t, c) => '<button class="act ' + c + '" type="button" data-job="' + a + '">' + t + '</button>';
+    const card = j => {
+      const by = j.decided_by ? ' by ' + esc(j.decided_by) : '';
+      const state = j.status === 'pending' ? 'Sent ' + ago(j.created) : on(j) ? 'Shows until ' + esc(j.until || 'taken down') + (by && '. Approved' + by) : j.status === 'approved' ? 'Ended ' + esc(j.until) : (j.status === 'rejected' ? 'Turned down' : 'Taken down') + by;
+      return '<article class="post ' + (j.type === 'day' ? 'day' : 'hire') + '" data-id="' + esc(j.id) + '"><div class="top"><span class="tag">' + (j.type === 'day' ? 'Day work' : 'Job hire') + '</span><span class="when">' + state + '</span></div><h3>' + esc(j.title) + '</h3><p class="jinfo">'
+        + [j.biz, j.phone, j.pay, j.where, j.details].filter(Boolean).map(esc).join(' · ') + '</p><div class="bar-btns">'
+        + (j.status === 'pending' ? btn('approve', 'Approve', 'ok') : on(j) ? '' : btn('approve', 'Put back on the board', '')) + btn('edit', 'Edit', 'alt')
+        + (j.status === 'pending' ? btn('reject', 'Turn down', 'no') : on(j) ? btn('remove', 'Take down', 'no') : '') + '</div></article>';
+    };
+    const put = (list, box, n, none) => { $(box).innerHTML = list.map(card).join('') || '<p class="none">' + none + '</p>'; $(n).textContent = list.length; };
+    put(jobs.filter(j => j.status === 'pending'), 'jWait', 'nWait', 'Nothing waiting.');
+    put(jobs.filter(on), 'jLive', 'nLive', 'No jobs on the board right now.');
+    put(jobs.filter(j => j.status !== 'pending' && !on(j)), 'jOld', 'nOld', 'Nothing here.');
+    if (!$('newJob').innerHTML) $('newJob').innerHTML = jobForm(null);
+  }
+  const typed = f => ({ job: Object.fromEntries(['type', 'title', 'biz', 'phone', 'pay', 'where', 'details'].map(k => [k, f.elements[k].value])), until: f.elements.until.value });
+  document.querySelector('[data-panel=jobs]').addEventListener('click', e => {
+    const b = e.target.closest('[data-job]'); if (!b) return;
+    const box = b.closest('.post'), a = b.dataset.job, j = jobs.find(x => x.id === box.dataset.id);
+    if (a === 'cancel') { box.querySelector('form').remove(); return; }
+    if (a === 'edit') { if (box.querySelector('form')) return; const f = document.createElement('form'); f.className = 'jform'; f.innerHTML = jobForm(j); box.append(f); return; }
+    if (a !== 'approve' && !confirm(a === 'reject' ? 'Turn down this job?' : 'Take this job off the board? You can put it back for 30 days after it was sent.')) return;
+    // a job keeps its own last day when that is still to come; otherwise the service picks a new one
+    act(b, async () => { await call('/staff/jobs/' + j.id, { action: a, until: j.until >= today() ? j.until : undefined }); await load(); });
+  });
+  document.querySelector('[data-panel=jobs]').addEventListener('submit', e => {
+    e.preventDefault(); const f = e.target, box = f.closest('.post');
+    act(e.submitter, async () => {
+      await call('/staff/jobs' + (box ? '/' + box.dataset.id : ''), { action: 'edit', ...typed(f) });
+      if (!box) { f.reset(); $('newJobBox').open = false; }
+      await load();
+    });
+  });
+  function drawPeople() {
+    const chosen = $('addForm').group.value;
+    $('addForm').group.innerHTML = options(chosen || (D.groups.length === 1 ? D.groups[0].id : ''));
+    $('n').textContent = D.people.length;
+    $('list').innerHTML = D.people.length ? D.people.map(p => '<form class="post person" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"><h3>' + esc(p.name) + '</h3>'
+      + '<label class="field"><span>Position</span><select name="group">' + options(p.grp) + '</select></label><label class="field"><span>Phone</span><input type="tel" name="phone" maxlength="20" value="' + esc(nicePhone(p.phone)) + '"></label><label class="field"><span>Email</span><input type="email" name="email" maxlength="120" value="' + esc(p.email || '') + '"></label>'
+      + '<span class="when">' + (!p.ready ? (p.invite_until > Date.now() ? 'Password setup made, not used yet' : 'The password setup is too old. Send a new one.') : p.last ? 'Last logged in ' + ago(p.last) : 'Set up, not logged in yet') + '</span>'
+      + '<div class="bar-btns"><button class="act" type="submit">Save</button><button class="act alt" type="button" data-do="invite">Send password setup</button><button class="act no" type="button" data-do="remove">Remove</button></div></form>').join('')
+      : '<p class="none">No employees yet. Add the first one above.</p>';
+  }
+  function drawGroups() {
+    $('groups').innerHTML = D.groups.map(g => '<form class="card" data-id="' + esc(g.id) + '" data-name="' + esc(g.name) + '">' + groupForm(g) + '</form>').join('') || '<p class="none">No positions yet.</p>';
+    $('newGroup').innerHTML = groupForm(null);
+  }
+  function drawPages(c) {
+    const say = { ok: '<span class="good">Fits</span>', changed: '<span class="wrong">Changed</span>', new: '<span class="wrong">Not locked yet</span>', unknown: '<span class="wrong">Not checked</span>' };
+    $('locks').innerHTML = c.files.map(f => '<tr><td>' + esc(NAMES[f.file] || f.file) + '</td><td><code class="c">' + esc(f.code || '-') + '</code></td><td><code class="c">' + esc(f.lock || '-') + '</code></td><td>' + say[f.state] + '</td></tr>').join('');
+    const t = Math.min(...c.files.map(f => f.checked));
+    $('checked').textContent = (c.problem ? c.problem + ' ' : '') + (t ? 'Last checked ' + ago(t) + '.' : '');
+    const bad = c.files.filter(f => f.state !== 'ok');
+    $('pageWarn').hidden = !bad.length;
+    $('pageWarn').textContent = bad.some(f => f.state === 'changed') ? 'Some staff pages changed since you locked them, so they are closed for staff. Open Pages at the top.' : 'The staff pages are not locked yet, so they are closed for staff. Open Pages at the top.';
+  }
+  async function load() { [D, jobs] = await Promise.all([call('/staff/admin'), call('/staff/jobs')]); drawOverview(); drawJobs(); drawPeople(); drawGroups(); drawPages(D.check); }
+  async function loadLog() {
+    $('log').innerHTML = (await call('/staff/log')).map(l => '<p><span class="' + (l.what.startsWith('Wrong') ? 'bad' : '') + '">' + esc(l.who) + ': ' + esc(l.what) + '</span> <span class="when">' + new Date(l.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span></p>').join('');
+  }
+  async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); } if (b) b.disabled = false; }
+
+  function showInvite(d) {
+    $('invHead').textContent = d.texted ? 'The password setup was texted to ' + d.name + '.' : 'Send this to ' + d.name + ':';
+    $('invText').textContent = d.text;
+    $('invSms').hidden = d.texted; $('invSms').href = 'sms:' + d.phone + '?&body=' + encodeURIComponent(d.text);
+    $('invMail').href = 'mailto:' + encodeURIComponent(d.email).replace('%40', '@') + '?subject=' + encodeURIComponent('Your Work House staff login') + '&body=' + encodeURIComponent(d.text);
+    $('invCopy').textContent = 'Copy the message'; $('inv').hidden = false; $('inv').scrollIntoView({ block: 'center' });
+  }
+  $('invCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('invText').textContent); $('invCopy').textContent = 'Copied'; } catch (x) { prompt('Copy this message:', $('invText').textContent); } });
+  $('invHide').addEventListener('click', () => { $('inv').hidden = true; $('invText').textContent = ''; });
+  $('addForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act($('add'), async () => { const d = await call('/staff/people', { name: f.person.value, phone: f.phone.value, email: f.email.value, group: f.group.value }); f.reset(); await load(); showInvite(d); }); });
+  $('list').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { await call('/staff/people/' + f.dataset.id, { action: 'save', phone: f.phone.value, email: f.email.value, group: f.group.value }); await load(); }); });
+  $('list').addEventListener('click', e => {
+    const b = e.target.closest('[data-do]'); if (!b) return;
+    const { id, name } = b.closest('form').dataset, action = b.dataset.do;
+    if (!confirm(action === 'invite' ? 'Send password setup to ' + name + '? If they already have a password, it stops working right away.' : 'Remove ' + name + '? They are logged out right away and can no longer log in.')) return;
+    act(b, async () => { const d = await call('/staff/people/' + id, { action }); await load(); if (action === 'invite') showInvite(d); });
+  });
+  const saveGroup = (f, id) => call('/staff/groups' + (id ? '/' + id : ''), { action: 'save', name: f.elements.name.value, pages: [...f.querySelectorAll('[name=pages]:checked')].map(x => x.value) });
+  $('newGroup').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => { await saveGroup(e.target); await load(); }); });
+  $('groups').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => { await saveGroup(e.target, e.target.dataset.id); await load(); }); });
+  $('groups').addEventListener('click', e => {
+    const b = e.target.closest('[data-remove]'); if (!b) return;
+    const { id, name } = b.closest('form').dataset;
+    if (confirm('Remove the position ' + name + '?')) act(b, async () => { await call('/staff/groups/' + id, { action: 'remove' }); await load(); });
+  });
+  $('checkNow').addEventListener('click', e => act(e.target, async () => drawPages(await call('/staff/pages', { action: 'check' }))));
+  $('lockNow').addEventListener('click', e => { if (confirm('Lock the pages as they are now? Only do this if you know the website was just updated.')) act(e.target, async () => drawPages(await call('/staff/pages', { action: 'lock' }))); });
+  $('allOut').addEventListener('click', () => { if (confirm('Log everyone out now? You will need to log in again too.')) act(null, async () => { await call('/staff/logout-all', {}); Staff.leave(); }); });
+  if (Staff.ok && Staff.manager) { openTab(); load().catch(fail); }
+</script>
+<script src="app.js"></script>
+</body>
+</html>

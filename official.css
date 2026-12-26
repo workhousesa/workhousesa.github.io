@@ -371,3 +371,26 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
   /* rows: [Check availability][Post a job]  then  [Directions][Prices] */
   .hero .cta .btn.ghost { flex: 1 1 calc(50% - 6px) !important; padding: 14px 8px; }
 }
+
+/* Phones and tablets: the header is taller (it holds the tabs), so jumps must stop lower to keep headings visible */
+@media (max-width: 980px) {
+  section, section.group, .pol section, #reach { scroll-margin-top: 140px !important; }
+}
+
+/* Staff pages: their own dark bar, one row with every option and Log out */
+.staffpage .idstrip { display: none; }
+.staffpage header.top { background: #162e51 !important; border: 0 !important; box-shadow: none !important; position: sticky; top: 0; z-index: 10; padding-top: env(safe-area-inset-top); }
+.sbar { display: flex; align-items: stretch; max-width: 1200px; margin: 0 auto; height: 58px; padding: 0 12px; }
+.shome { flex: none; display: grid; place-items: center; width: 44px; color: #ffbe2e; }
+.shome svg { width: 28px; height: 28px; }
+.snav { flex: 1 1 auto; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; position: relative; }
+.snav::-webkit-scrollbar { display: none; }
+.snav.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.snav a { flex: none; display: flex; align-items: center; padding: 4px 11px 0; color: #fff; text-decoration: none; font-weight: 700; font-size: .95rem; white-space: nowrap; border-bottom: 4px solid transparent; }
+.snav a:hover { background: rgba(255,255,255,.1); }
+.snav a.on { border-bottom-color: #ffbe2e; background: rgba(255,255,255,.12); }
+.sout { flex: none; align-self: center; margin-left: 10px; min-height: 40px; padding: 0 14px; border: 1px solid #fff; border-radius: 6px; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; white-space: nowrap; }
+.sout:hover { background: #fff; color: #162e51; }
+@media (max-width: 599px) { .sbar { padding: 0 8px; } .shome { width: 34px; } .shome svg { width: 24px; height: 24px; } .snav a { padding: 4px 8px 0; font-size: .92rem; } .sout { margin-left: 6px; padding: 0 9px; font-size: .88rem; } }
+.sbar :focus-visible { outline: 3px solid #ffbe2e; outline-offset: -3px; }
+.pagecode { color: #5b6670; font-size: .82rem; margin: 28px 0 0; }

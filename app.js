@@ -35,19 +35,80 @@
   const page = (location.pathname.split('/').pop() || 'index.html');
   const onHome = page === 'index.html' || page === '';
   const L = () => T[document.documentElement.lang === 'es' ? 'es' : 'en'];
+  // Staff who are logged in get their own navigation on the staff pages
+  const kept = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+  const staff = /^staff-/.test(page) && kept('staffToken') && Number(kept('staffUntil')) > Date.now();
+  // Opening any public page ends the staff login (staff.html is the login page itself)
+  // and tells the service, so the old ticket stops working there too
+  async function endOnService(token) {
+    if (!token) return;
+    if (!window.JOBS_API) await new Promise(done => { const s = document.createElement('script'); s.src = 'api.js'; s.onload = s.onerror = done; document.head.append(s); });
+    await fetch(window.JOBS_API + '/logout', { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
+  }
+  if (!/^staff[-.]/.test(page)) try { endOnService(kept('staffToken')); ['staffToken', 'staffUntil', 'staffName', 'staffManager', 'staffLeft', 'staffPages'].forEach(k => sessionStorage.removeItem(k)); } catch (e) {}
+  const kind = new URLSearchParams(location.search).get('kind') === 'daily' ? 'daily' : 'incident';
+  // Staff pages have their own bar instead of the public header: one row with every option and Log out.
+  // It comes from the service: the pages this person's position has. Only our own staff pages can be in it.
+  const S = {
+    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', out: 'Log out', menu: 'Staff menu',
+          over: 'Overview', ajobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' },
+    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', out: 'Cerrar sesión', menu: 'Menú del personal',
+          over: 'Resumen', ajobs: 'Trabajos', people: 'Empleados', groups: 'Puestos', pages: 'Páginas', safe: 'Seguridad' }
+  };
+  // shorter names on phones and smaller windows, so the row fits next to Log out
+  const SHORT = { en: { jobs: 'Jobs', incident: 'Incident', daily: 'Daily' }, es: { incident: 'Incidente', daily: 'Diario' } };
+  const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['people', 'people'], ['groups', 'groups'], ['pages', 'pages'], ['safe', 'safe']]; // the parts of the Admin page
+  function links() {
+    let list = []; try { list = JSON.parse(kept('staffPages')) || []; } catch (e) {}
+    const part = ADMIN.some(a => '#tab-' + a[0] === location.hash) ? location.hash.slice(5) : 'over';
+    return list.filter(p => /^staff-[a-z]+\.html(\?kind=(incident|daily))?$/.test(p.file) && /^[a-z]+$/.test(p.key)).flatMap(p => {
+      const [file, q] = p.file.split('?'), here = page === file && (!q || q === 'kind=' + kind);
+      return p.key === 'admin' ? ADMIN.map(([tab, name]) => ({ name, href: p.file + '#tab-' + tab, on: here && part === tab })) : [{ name: p.key, href: p.file, on: here }];
+    });
+  }
+  function staffBar() {
+    const head = document.querySelector('header.top'), lang = document.documentElement.lang === 'es' ? 'es' : 'en', t = { ...S[lang], ...(window.innerWidth < 1100 && SHORT[lang]) }, list = links();
+    const old = head.querySelector('.snav'), was = old ? old.scrollLeft : 0;
+    document.body.classList.add('staffpage');
+    head.innerHTML = '<div class="sbar"><a class="shome" href="' + (list.length ? list[0].href : 'staff.html') + '" aria-label="The Work House">' + svg('home') + '</a>'
+      + '<nav class="snav" aria-label="' + t.menu + '">' + list.map(l => '<a href="' + l.href + '"' + (l.on ? ' class="on" aria-current="page"' : '') + '>' + t[l.name] + '</a>').join('') + '</nav>'
+      + '<button class="sout" type="button" data-logout>' + t.out + '</button></div>';
+    // on a phone the row slides sideways; keep the page you are on in sight
+    const nav = head.querySelector('.snav'), on = nav.querySelector('.on');
+    nav.scrollLeft = was;
+    if (on) { const a = on.offsetLeft; if (a < nav.scrollLeft || a + on.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = a - (nav.clientWidth - on.offsetWidth) / 2; }
+    const edge = () => nav.classList.toggle('more', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+    nav.onscroll = edge; edge();
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-logout]')) return;
+    e.preventDefault(); endOnService(kept('staffToken')); sessionStorage.clear(); location.replace('staff.html');
+  });
   let deferredInstall = null;
+
+  // Prices must not stay in the address, or the phone remembers it and opens the site there next time.
+  // Links inside the site still go to the prices; a visit from outside starts at the top.
+  let atPrices = onHome && location.hash === '#prices';
+  const dropHash = () => history.replaceState(history.state, '', location.pathname + location.search);
+  if (atPrices) {
+    const inside = document.referrer.startsWith(location.origin + '/');
+    if (!inside) { atPrices = false; dropHash(); }
+    window.addEventListener('load', () => setTimeout(() => {
+      if (inside) { if (location.hash === '#prices') dropHash(); }
+      else window.scrollTo({ top: 0, behavior: 'instant' });
+    }, 0));
+  }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; render(); });
 
   const bar = document.createElement('nav');
   bar.className = 'tabbar'; bar.setAttribute('aria-label', 'App');
   const sheet = document.createElement('div');
   sheet.className = 'sheet'; sheet.hidden = true;
-  (document.querySelector('header.top') || document.body).append(bar);
-  document.body.append(sheet);
+  if (!staff) { (document.querySelector('header.top') || document.body).append(bar); document.body.append(sheet); }
 
   function active(tab) {
-    if (tab === 'home') return onHome && location.hash !== '#prices';
-    if (tab === 'beds') return onHome && location.hash === '#prices';
+    if (tab === 'home') return onHome && !atPrices;
+    if (tab === 'beds') return atPrices;
     if (tab === 'jobs') return page === 'jobs.html';
     if (tab === 'more') return !onHome && page !== 'jobs.html';
     return false;
@@ -61,6 +122,7 @@
   }
   function render() {
     const t = L();
+    if (staff) return staffBar();
     bar.innerHTML = tab('beds', 'index.html#prices') + tab('jobs', 'jobs.html') + tab('more', '#more');
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     sheet.innerHTML = '<div class="sh-back" data-close></div><div class="sh-panel" role="dialog" aria-modal="true" aria-label="' + t.menu + '">'
@@ -98,9 +160,23 @@
     if (e.target.closest('a')) closeSheet();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
-  window.addEventListener('hashchange', render);
+  if (staff) { window.addEventListener('staffpages', render); window.addEventListener('resize', render); document.fonts.ready.then(render); }
+  window.addEventListener('hashchange', () => {
+    atPrices = onHome && location.hash === '#prices';
+    if (atPrices) dropHash();
+    render();
+  });
+  const logo = document.querySelector('header.top .logo');
+  if (logo && onHome) logo.addEventListener('click', () => { atPrices = false; render(); });
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   render();
+
+  // Count this page view: only the page and whether it is the first one of this visit. Nothing about the visitor.
+  if (!/^staff/.test(page) && location.protocol === 'https:') (async () => {
+    let first = false; try { first = !sessionStorage.getItem('seen'); sessionStorage.setItem('seen', '1'); } catch (e) {}
+    if (!window.JOBS_API) await new Promise(done => { const s = document.createElement('script'); s.src = 'api.js'; s.onload = s.onerror = done; document.head.append(s); });
+    fetch(window.JOBS_API + '/visit', { method: 'POST', keepalive: true, body: JSON.stringify({ page: page || 'index.html', first }) }).catch(() => {});
+  })();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
