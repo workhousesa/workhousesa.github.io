@@ -61,7 +61,7 @@
   const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['people', 'people'], ['groups', 'groups'], ['pages', 'pages'], ['safe', 'safe']]; // the parts of the Admin page
   function links() {
     let list = []; try { list = JSON.parse(kept('staffPages')) || []; } catch (e) {}
-    const part = ADMIN.some(a => '#tab-' + a[0] === location.hash) ? location.hash.slice(5) : 'over';
+    const tab = location.hash.slice(5).split('/')[0], part = ADMIN.some(a => a[0] === tab) ? tab : 'over';
     return list.filter(p => /^staff-[a-z]+\.html(\?kind=(incident|daily))?$/.test(p.file) && /^[a-z]+$/.test(p.key)).flatMap(p => {
       const [file, q] = p.file.split('?'), here = page === file && (!q || q === 'kind=' + kind);
       return p.key === 'admin' ? ADMIN.map(([tab, name]) => ({ name, href: p.file + '#tab-' + tab, on: here && part === tab })) : [{ name: p.key, href: p.file, on: here }];
