@@ -203,6 +203,9 @@
   .names a:last-child { border-bottom: 0; } .names a:hover { background: #f0f6fa; } .names a:focus-visible { outline: 4px solid #2491ff; outline-offset: -4px; }
   .names b { font-size: 1.1rem; color: #162e51; } .names span { color: var(--muted); font-size: .95rem; }
   .phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .staff .phead h2 { margin: 0; }
+  .tasks { list-style: none; margin: 0 0 14px; padding: 0; } .tasks li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .tasks span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } .tasks .act { flex: none; }
+  .tile .nt { margin-top: 6px; font-weight: 700; color: #005ea2; }
   .goback { display: inline-block; font-weight: 700; padding: 8px 0; margin-bottom: 8px; }
   code.c { font-size: 1rem; white-space: nowrap; }
 </style>
@@ -292,6 +295,19 @@
         <a class="goback" href="#tab-groups">← All positions</a>
         <p class="secp">Tick the pages this position may open. Everyone with this position gets those links in their menu, and no others.</p>
         <form class="card" id="groupEdit"></form>
+        <div id="taskBox">
+          <h2>Assignments <span class="count" id="nTask">0</span></h2>
+          <p class="secp">What this position has to do every shift. Each one must be answered on the daily report: Done, or Not done and why.</p>
+          <p class="msg err" id="taskWarn" hidden>This position cannot open the daily report, so nobody sees these assignments. Tick Daily report above and press Save.</p>
+          <div class="card">
+            <ul class="tasks" id="tasks"></ul>
+            <button class="act" type="button" id="taskOpen">+ Assignment</button>
+            <form id="taskForm" hidden>
+              <label class="field"><span>New assignment</span><input type="text" name="text" required maxlength="200" autocomplete="off" placeholder="Check that all doors are locked"></label>
+              <div class="bar-btns"><button class="act" type="submit">Add assignment</button><button class="act alt" type="button" id="taskCancel">Cancel</button></div>
+            </form>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -304,6 +320,16 @@
     </section>
 
     <section data-panel="safe" hidden>
+      <h2>Change your password</h2>
+      <form class="card" id="myPw" style="max-width:520px">
+        <input type="text" name="username" autocomplete="username" hidden>
+        <label class="field"><span>Your current password</span><input type="password" name="current" required maxlength="200" autocomplete="current-password"></label>
+        <label class="field"><span>New password</span><input type="password" name="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+        <label class="field"><span>New password again</span><input type="password" name="again" required maxlength="200" autocomplete="new-password"></label>
+        <p class="secp">At least 10 characters. If you never chose your own password, the current one is the staff password from Cloudflare. That one also keeps working as your emergency key.</p>
+        <button class="act" type="submit">Save new password</button>
+        <p class="msg" id="myPwMsg" role="status" hidden style="margin:14px 0 0"></p>
+      </form>
       <h2>Log everyone out</h2>
       <p class="secp">Lost a phone, or not sure who is logged in? This logs out everyone, you too. Passwords stay the same.</p>
       <button class="act no" type="button" id="allOut">Log everyone out</button>
@@ -414,11 +440,16 @@
   const openGroup = () => (location.hash.match(/^#tab-groups\/(.+)$/) || [])[1] || '';
   function drawGroups() {
     const names = g => D.pages.filter(p => g.pages.includes(p.key)).map(p => '<span>' + esc(p.name) + '</span>').join('') || '<span>No pages yet</span>';
-    $('groups').innerHTML = D.groups.map(g => '<a class="tile" href="#tab-groups/' + esc(g.id) + '"><b>' + esc(g.name) + '</b>' + names(g) + '</a>').join('') + '<a class="tile plus" href="#tab-groups/new"><b>+ New position</b></a>';
+    $('groups').innerHTML = D.groups.map(g => '<a class="tile" href="#tab-groups/' + esc(g.id) + '"><b>' + esc(g.name) + '</b>' + names(g) + (g.tasks.length ? '<span class="nt">' + g.tasks.length + (g.tasks.length === 1 ? ' assignment' : ' assignments') + '</span>' : '') + '</a>').join('') + '<a class="tile plus" href="#tab-groups/new"><b>+ New position</b></a>';
     const id = openGroup(), g = D.groups.find(x => x.id === id), one = !!g || id === 'new';
     $('groupTiles').hidden = one; $('groupPage').hidden = !one;
     $('groupEdit').innerHTML = one ? groupForm(g) : '';
+    $('taskBox').hidden = !g; $('taskForm').hidden = true; $('taskOpen').hidden = false; $('taskForm').reset(); if (g) drawTasks(g);
     if (location.hash.startsWith('#tab-groups')) { $('title').textContent = g ? g.name : one ? 'New position' : TITLES.groups; document.title = $('title').textContent + ' · Admin · The Work House'; }
+  }
+  function drawTasks(g) {
+    $('nTask').textContent = g.tasks.length; $('taskWarn').hidden = !g.tasks.length || g.pages.includes('daily');
+    $('tasks').innerHTML = g.tasks.map(t => '<li><span>' + esc(t.text) + '</span><button class="act no" type="button" data-task="' + esc(t.id) + '" aria-label="Remove ' + esc(t.text) + '">Remove</button></li>').join('') || '<li><span class="when">No assignments yet.</span></li>';
   }
   function drawPages(c) {
     const say = { ok: '<span class="good">Fits</span>', changed: '<span class="wrong">Changed</span>', new: '<span class="wrong">Not locked yet</span>', unknown: '<span class="wrong">Not checked</span>' };
@@ -433,7 +464,7 @@
   async function loadLog() {
     $('log').innerHTML = (await call('/staff/log')).map(l => '<p><span class="' + (l.what.startsWith('Wrong') ? 'bad' : '') + '">' + esc(l.who) + ': ' + esc(l.what) + '</span> <span class="when">' + new Date(l.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span></p>').join('');
   }
-  async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); } if (b) b.disabled = false; }
+  async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center', behavior: 'instant' }); } if (b) b.disabled = false; }
 
   let invMsg = '';
   function showPassword(d) {
@@ -460,8 +491,28 @@
     const g = D.groups.find(x => x.id === openGroup());
     if (g && confirm('Remove the position ' + g.name + '?')) act(b, async () => { await call('/staff/groups/' + g.id, { action: 'remove' }); await groupsDone(); });
   });
+  // only the list of assignments is drawn again, so ticks that are not saved yet stay
+  const taskCall = async body => { const g = D.groups.find(x => x.id === openGroup()); g.tasks = (await call('/staff/groups/' + g.id, body)).tasks; drawTasks(g); };
+  const taskForm = on => { $('taskForm').hidden = !on; $('taskOpen').hidden = on; $('taskForm').reset(); (on ? $('taskForm').elements.text : $('taskOpen')).focus(); };
+  $('taskOpen').addEventListener('click', () => taskForm(true));
+  $('taskCancel').addEventListener('click', () => taskForm(false));
+  $('taskForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { await taskCall({ action: 'taskAdd', text: f.elements.text.value }); f.reset(); f.elements.text.focus(); }); });
+  $('tasks').addEventListener('click', e => { const b = e.target.closest('[data-task]'); if (b && confirm('Remove this assignment? Reports already sent keep it.')) act(b, () => taskCall({ action: 'taskRemove', task: b.dataset.task })); });
   $('checkNow').addEventListener('click', e => act(e.target, async () => drawPages(await call('/staff/pages', { action: 'check' }))));
   $('lockNow').addEventListener('click', e => { if (confirm('Lock the pages as they are now? Only do this if you know the website was just updated.')) act(e.target, async () => drawPages(await call('/staff/pages', { action: 'lock' }))); });
+  $('myPw').addEventListener('submit', e => {
+    e.preventDefault(); const f = e.target, F = f.elements, box = $('myPwMsg'), say = (t, ok) => { box.textContent = t; box.className = 'msg ' + (ok ? 'ok' : 'err'); box.hidden = false; };
+    box.hidden = true;
+    if (F.password.value !== F.again.value) return say('The two new passwords are not the same.');
+    act(e.submitter, async () => {
+      try {
+        const me = await call('/staff/me'); F.username.value = me.username;
+        const d = await call('/staff/me', { action: 'login', username: me.username, password: F.password.value, current: F.current.value });
+        sessionStorage.setItem('staffToken', d.token); sessionStorage.setItem('staffUntil', d.until); Staff.renew(d.token);
+        f.reset(); say('Saved. Next time, log in with “' + d.username + '” and your new password. Other phones and computers are logged out.', true); loadLog().catch(() => {});
+      } catch (x) { say(x.message); }
+    });
+  });
   $('allOut').addEventListener('click', () => { if (confirm('Log everyone out now? You will need to log in again too.')) act(null, async () => { await call('/staff/logout-all', {}); Staff.leave(); }); });
   if (Staff.ok && Staff.manager) { openTab(); load().catch(fail); }
 </script>

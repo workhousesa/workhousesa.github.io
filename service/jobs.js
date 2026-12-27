@@ -20,7 +20,8 @@
 //   GET  /staff/admin                    employees, positions, pages and their checks, visits, counts
 //   POST /staff/people {name, phone, email, group}   adds one and answers their first {password}, shown once
 //   POST /staff/people/<id> {action}     action: password (a new one, the old one stops) | save {phone, email, group} | remove
-//   POST /staff/groups {name, pages}     adds a position;  /staff/groups/<id> {action: save | remove}
+//   POST /staff/groups {name, pages}     adds a position;  /staff/groups/<id> {action: save | remove | taskAdd {text} | taskRemove {task}}
+//                                        tasks are the position's assignments: each needs an answer on every daily report
 //   POST /staff/pages {action}           check: look at the pages now | lock: accept them as they are now
 // Everyone:
 //   POST /setup {code, look}             the set-up link: look answers {name}; without look it makes the password, once
@@ -111,6 +112,9 @@ export class JobStore {
     // who approved, turned down or took down the job (added later, so older boards need the new column)
     if (!this.sql.exec("PRAGMA table_info(jobs)").toArray().some(c => c.name === "decided_by"))
       this.sql.exec("ALTER TABLE jobs ADD COLUMN decided_by TEXT");
+    // the assignments of a position: [{id, text}] (added later too)
+    if (!this.sql.exec("PRAGMA table_info(groups)").toArray().some(c => c.name === "tasks"))
+      this.sql.exec("ALTER TABLE groups ADD COLUMN tasks TEXT NOT NULL DEFAULT '[]'");
   }
   // simple limiter: at most `max` events with key k in the last `ms`
   limited(k, max, ms, peek) { // peek: only look, don't count this one
@@ -209,7 +213,7 @@ export class JobStore {
       const n = (q, ...x) => this.sql.exec(q, ...x).one().n;
       return Response.json({
         people: this.sql.exec("SELECT id, name, created, last, phone, email, grp, hash != '' AS ready, invite_until, login FROM people WHERE id != 'manager' ORDER BY name").toArray(),
-        groups: this.sql.exec("SELECT id, name, pages FROM groups ORDER BY name").toArray().map(g => ({ ...g, pages: JSON.parse(g.pages) })),
+        groups: this.sql.exec("SELECT id, name, pages, tasks FROM groups ORDER BY name").toArray().map(g => ({ ...g, pages: JSON.parse(g.pages), tasks: JSON.parse(g.tasks) })),
         visits: this.sql.exec("SELECT day, page, views, visits FROM visits WHERE day >= ? ORDER BY day", a.since).toArray(),
         online: n("SELECT COUNT(DISTINCT who) AS n FROM sessions WHERE seen > ?", Date.now() - 15 * 60000),
         waiting: n("SELECT COUNT(*) AS n FROM jobs WHERE status = 'pending'"),
@@ -234,6 +238,18 @@ export class JobStore {
       if (this.sql.exec("SELECT id FROM groups WHERE name = ? AND id != ?", a.name, a.id).toArray().length) return Response.json({ error: "There is already a position with that name." }, { status: 409 });
       this.sql.exec("INSERT INTO groups (id, name, pages) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, pages = excluded.pages", a.id, a.name, JSON.stringify(a.pages));
       return Response.json({ ok: true });
+    }
+    if (op === "groupTask") { // add {id, text} or take away the one with id "remove"
+      const g = this.sql.exec("SELECT tasks FROM groups WHERE id = ?", a.id).toArray()[0];
+      if (!g) return Response.json({ error: "That position is no longer on the list." }, { status: 404 });
+      let tasks = JSON.parse(g.tasks);
+      if (a.add) {
+        if (tasks.length >= 30) return Response.json({ error: "A position can have 30 assignments. Remove one first." }, { status: 400 });
+        if (tasks.some(t => t.text.toLowerCase() === a.add.text.toLowerCase())) return Response.json({ error: "This position already has that assignment." }, { status: 409 });
+        tasks.push(a.add);
+      } else tasks = tasks.filter(t => t.id !== a.remove);
+      this.sql.exec("UPDATE groups SET tasks = ? WHERE id = ?", JSON.stringify(tasks), a.id);
+      return Response.json({ ok: true, tasks });
     }
     if (op === "groupRemove") {
       if (this.sql.exec("SELECT id FROM people WHERE grp = ?", a.id).toArray().length) return Response.json({ error: "Someone still has this position. Give them another one first." }, { status: 409 });
@@ -267,7 +283,7 @@ export class JobStore {
       return Response.json({ ok: true });
     }
     if (op === "contact") { this.sql.exec("UPDATE people SET name = ?, phone = ?, email = ? WHERE id = ?", a.name, a.phone, a.email, a.id); return Response.json({ ok: true }); }
-    if (op === "personById") return Response.json(this.sql.exec("SELECT p.id, p.name, p.login, p.hash LIKE 'own:%' AS own, p.salt, p.phone, p.email, p.grp, g.pages FROM people p LEFT JOIN groups g ON g.id = p.grp WHERE p.id = ?", a.id).toArray()[0] || null);
+    if (op === "personById") return Response.json(this.sql.exec("SELECT p.id, p.name, p.login, p.hash LIKE 'own:%' AS own, p.salt, p.phone, p.email, p.grp, g.pages, g.tasks FROM people p LEFT JOIN groups g ON g.id = p.grp WHERE p.id = ?", a.id).toArray()[0] || null);
     if (op === "personSeen") { this.sql.exec("UPDATE people SET last = ? WHERE id = ?", Date.now(), a.id); return Response.json({ ok: true }); }
     if (op === "personAdd") {
       if (this.sql.exec("SELECT COUNT(*) AS n FROM people").one().n >= 100) return Response.json({ error: "The list is full. Remove someone first." }, { status: 400 });
@@ -325,7 +341,7 @@ async function whoIs(env, request) {
   if (!p || !same(sig, await sign(env, `${id}.${exp}.${sid}.${p.salt}`))) return null;
   if (!(await (await store(env, { op: "session", sid, who: id })).json()).open) return null;
   const pages = allowed(manager, p.pages);
-  return { id, name: p.name, login: p.login, phone: p.phone, email: p.email, own: !!p.own, manager, sid, pages, can: k => pages.some(x => x.key === k) };
+  return { id, name: p.name, login: p.login, phone: p.phone, email: p.email, own: !!p.own, manager, sid, pages, tasks: JSON.parse(p.tasks || "[]"), can: k => pages.some(x => x.key === k) };
 }
 // Employee passwords are made here, 12 random letters and numbers (no look-alikes such as 0/o and 1/l),
 // so they cannot be guessed. Capitals, spaces and dashes don't matter when typing one.
@@ -460,8 +476,21 @@ function fillIn(form, given) {
   return { data, missing: form.fields.find(([f, , , required]) => required && !data[f])?.[1] };
 }
 
+// the answers to the assignments of someone's position. The text is kept in the report, so it still reads the same
+// after the manager changes the assignments
+function answers(tasks, given) {
+  const out = [];
+  for (const { id, text } of tasks) {
+    const a = given && Object.hasOwn(given, id) ? given[id] : null, done = a?.done === "yes", why = done ? "" : clean(a?.why, 300);
+    if (!done && a?.done !== "no") return { error: `Please answer the assignment “${text}”.` };
+    if (!done && !why) return { error: `Please write why “${text}” was not done.` };
+    out.push({ text, done, why });
+  }
+  return { out };
+}
+
 // ---- reports by email through Cloudflare Email Service
-const lines = (r, data = r.data) => { const d = JSON.parse(data); return FORMS[r.kind].fields.filter(f => d[f[0]]).map(f => [f[1], d[f[0]]]); };
+const lines = (r, data = r.data) => { const d = JSON.parse(data); return [...FORMS[r.kind].fields.filter(f => d[f[0]]).map(f => [f[1], d[f[0]]]), ...(d.tasks || []).map(t => ["Assignment: " + t.text, t.done ? "Done" : "Not done. " + t.why])]; };
 async function emailReport(env, r, change) {
   const to = (env.REPORT_TO || "").split(",").map(s => s.trim()).filter(Boolean);
   if (!env.EMAIL || !env.REPORT_FROM || !to.length) return false;
@@ -575,7 +604,7 @@ export default {
           // the Admin page opens anyway, because that is where a page is checked and locked
           return json({ ...answer, ok: c.state === "ok" || page.key === "admin", why: "check", state: c.state, code: c.code });
         }
-        if (url.pathname === "/staff/me" && request.method === "GET") return json({ name: who.name, username: who.login, phone: who.phone || "", email: who.email || "", manager: who.manager, own: who.own });
+        if (url.pathname === "/staff/me" && request.method === "GET") return json({ name: who.name, username: who.login, phone: who.phone || "", email: who.email || "", manager: who.manager, own: who.own, tasks: who.tasks });
         if (url.pathname === "/staff/me" && request.method === "POST") {
           const b = (await request.json().catch(() => null)) || {};
           if (b.action === "contact") {
@@ -637,6 +666,11 @@ export default {
           if (!who.can(b.kind)) return no();
           const { data, missing } = fillIn(form, b.data);
           if (missing) return json({ error: `Please fill in “${missing}”.` }, 400);
+          if (b.kind === "daily" && who.tasks.length) {
+            const { out, error } = answers(who.tasks, b.tasks);
+            if (error) return json({ error }, 400);
+            data.tasks = out;
+          }
           if (await limited("report:" + who.id, 40, 3600000)) return json({ error: "Too many reports in one hour. Please wait a little." }, 429);
           const r = await (await store(env, { op: "reportAdd", id: b.id, kind: b.kind, byId: who.id, byName: who.name, data: JSON.stringify(data) })).json();
           if (r.by_id !== who.id) return json({ error: "Please try again." }, 409);
@@ -653,6 +687,7 @@ export default {
             const { data, missing } = fillIn(FORMS[r.kind], b.data), why = clean(b.why, 300);
             if (missing) return json({ error: `Please fill in “${missing}”.` }, 400);
             if (!why) return json({ error: "Please write why you are changing it." }, 400);
+            const had = JSON.parse(r.data).tasks; if (had) data.tasks = had; // the answers to the assignments stay as they were
             if (JSON.stringify(data) === r.data) return json({ error: "Nothing was changed." }, 400);
             const s = await store(env, { op: "reportChange", id: r.id, by: who.name, why, data: JSON.stringify(data), seen: b.seen });
             if (!s.ok) return json(await s.json(), s.status);
@@ -692,6 +727,15 @@ export default {
             const all = (await (await store(env, { op: "admin", since: "9" })).json()).groups, old = all.find(g => g.id === id);
             if (id && !old) return json({ error: "That position is no longer on the list." }, 404);
             if (b.action === "remove" && old) return pass(await store(env, { op: "groupRemove", id }), "Removed the position " + old.name);
+            if (b.action === "taskAdd" && old) {
+              const text = clean(b.text, 200).replace(/\s+/g, " ");
+              if (!text) return json({ error: "Please type the assignment." }, 400);
+              return pass(await store(env, { op: "groupTask", id, add: { id: crypto.randomUUID(), text } }), `Added an assignment for ${old.name}: ${text}`);
+            }
+            if (b.action === "taskRemove" && old) {
+              const t = old.tasks.find(t => t.id === b.task);
+              return t ? pass(await store(env, { op: "groupTask", id, remove: t.id }), `Removed an assignment for ${old.name}: ${t.text}`) : json({ ok: true, tasks: old.tasks });
+            }
             const name = personName(b.name), pages = PAGES.filter(p => !p.manager && !p.everyone && Array.isArray(b.pages) && b.pages.includes(p.key)).map(p => p.key);
             if (!name) return json({ error: "Please type a name for the position." }, 400);
             return pass(await store(env, { op: "groupSave", id: id || crypto.randomUUID(), name, pages }), (id ? "Changed" : "Added") + " the position " + name + ": " + (pages.join(", ") || "no pages"));

@@ -176,6 +176,10 @@
   .rform .by { color: var(--ink); background: #e7f2f5; border-radius: 8px; padding: 10px 14px; }
   .rform form { display: flex; flex-wrap: wrap; gap: 0 14px; }
   .rform .field { flex: 1 1 100%; }
+  .tasks { flex: 1 1 100%; min-width: 0; border: 0; padding: 0; margin: 4px 0 14px; } .tasks legend { font-weight: 800; font-size: 1.15rem; padding: 0; } .tasks > p { margin: 2px 0 8px; color: var(--muted); }
+  .task { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; } .task b { display: block; overflow-wrap: anywhere; }
+  .task .yn { display: flex; flex-wrap: wrap; gap: 0 22px; } .task .yn label { display: flex; align-items: center; gap: 8px; min-height: 44px; } .task .yn input { width: 22px; height: 22px; margin: 0; }
+  .task .field { margin: 4px 0 0; } .task [hidden], .tasks[hidden] { display: none; }
   .rform .half { flex: 1 1 calc(50% - 7px); min-width: 200px; }
   .field select, .field textarea { width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #565c65; border-radius: 8px; background: #fff; }
   .field select:focus, .field textarea:focus { outline: 4px solid #2491ff; }
@@ -240,6 +244,7 @@
         <label class="field half"><span>Card payments ($)</span><input type="number" name="card" min="0" step="0.01" inputmode="decimal"></label>
         <label class="field"><span>Problems or repairs needed</span><textarea name="problems" rows="4" maxlength="2000"></textarea></label>
         <label class="field"><span>Notes for the next shift</span><textarea name="notes" rows="4" maxlength="2000"></textarea></label>
+        <fieldset class="tasks" id="tasks" hidden><legend>Your assignments</legend><p>Answer every one before you send the report.</p><div id="taskList"></div></fieldset>
         <button class="btn wide" type="submit">Send daily report</button>
       </form>
       <p class="msg err" id="err" role="alert" hidden style="margin-top:14px"></p>
@@ -253,7 +258,7 @@
 
 <script src="staff.js"></script>
 <script>
-  const { $, call, fail } = Staff;
+  const { $, esc, call, fail } = Staff;
   const kind = new URLSearchParams(location.search).get('kind') === 'daily' ? 'daily' : 'incident';
   const form = $(kind), key = 'draft:' + kind + ':' + Staff.name;
   $('title').textContent = kind === 'daily' ? 'Daily report' : 'Incident report';
@@ -271,6 +276,19 @@
   const id = (draft && draft.id) || crypto.randomUUID();
   if (draft) for (const [k, v] of Object.entries(draft.data)) if (form.elements[k]) form.elements[k].value = v;
   const keep = () => sessionStorage.setItem(key, JSON.stringify({ id, data: read() }));
+  // the assignments of this person's position; the service checks again that each has an answer
+  let tasks = [];
+  async function loadTasks(typed) {
+    if (kind !== 'daily' || !Staff.ok) return;
+    tasks = (await call('/staff/me')).tasks || [];
+    $('taskList').innerHTML = tasks.map(t => { const n = esc(t.id); return '<div class="task" role="group" aria-label="' + esc(t.text) + '"><b>' + esc(t.text) + '</b><div class="yn"><label><input type="radio" name="task:' + n + '" value="yes" required> Done</label><label><input type="radio" name="task:' + n + '" value="no"> Not done</label></div>'
+      + '<label class="field" hidden><span>Why not?</span><input type="text" name="why:' + n + '" maxlength="300"></label></div>'; }).join('');
+    for (const t of tasks) for (const k of ['task:' + t.id, 'why:' + t.id]) if (typed && typed[k]) form.elements[k].value = typed[k];
+    $('tasks').hidden = !tasks.length; whys();
+  }
+  function whys() { for (const t of tasks) { const w = form.elements['why:' + t.id], no = form.elements['task:' + t.id].value === 'no'; w.closest('label').hidden = !no; w.required = no; } }
+  form.addEventListener('change', whys);
+  loadTasks(draft && draft.data).catch(fail);
   form.addEventListener('input', keep);
   form.addEventListener('submit', async e => {
     e.preventDefault(); $('err').hidden = true; keep();
@@ -278,11 +296,11 @@
     if (data.when) data.when = data.when.replace('T', ' ');
     b.disabled = true; b.textContent = 'Sending…';
     try {
-      const d = await call('/staff/reports', { id, kind, data });
+      const d = await call('/staff/reports', { id, kind, data, tasks: Object.fromEntries(tasks.map(t => [t.id, { done: data['task:' + t.id], why: data['why:' + t.id] }])) });
       sessionStorage.removeItem(key);
       const sent = d.emailed ? 'email' : 'saved', reports = (JSON.parse(sessionStorage.getItem('staffPages')) || []).some(p => p.key === 'reports');
       location.replace(reports ? 'staff-reports.html?sent=' + sent : 'staff-report.html?kind=' + kind + '&sent=' + sent);
-    } catch (x) { fail(x); b.disabled = false; b.textContent = label; }
+    } catch (x) { fail(x); b.disabled = false; b.textContent = label; loadTasks(read()).catch(() => {}); } // the manager may have just changed the assignments
   });
 </script>
 <script src="app.js"></script>
