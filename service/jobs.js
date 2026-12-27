@@ -528,7 +528,8 @@ export default {
         const me = await (await store(env, { op: "personById", id: key ? "manager" : p.id })).json(), manager = me.id === "manager";
         await note(env, me.name, key ? "Logged in with the password from Cloudflare" : "Logged in");
         await store(env, { op: "personSeen", id: me.id });
-        return json({ ...await ticket(env, me.id, me.salt), name: me.name, manager, pages: menuOf(manager, allowed(manager, me.pages)) });
+        // pick: still the password the manager gave, so the login page asks for an own one first
+        return json({ ...await ticket(env, me.id, me.salt), name: me.name, username: me.login, pick: !manager && !me.own, manager, pages: menuOf(manager, allowed(manager, me.pages)) });
       }
 
       if (url.pathname === "/visit" && request.method === "POST") {
@@ -562,6 +563,10 @@ export default {
         const who = await whoIs(env, request);
         if (!who) return json({ error: "Please log in again." }, 401);
         const no = () => json({ error: "This page is not part of your position." }, 403);
+        // with the password the manager gave, nothing opens until the person has chosen an own one
+        const pick = !who.manager && !who.own;
+        if (pick && url.pathname === "/staff/open") return json({ name: who.name, manager: false, pages: [], ok: false, why: "password" });
+        if (pick && url.pathname !== "/staff/me") return json({ error: "Please log in again and choose your own password first." }, 403);
         if (url.pathname === "/staff/open" && request.method === "GET") {
           const page = PAGES.find(p => p.key === url.searchParams.get("page"));
           const answer = { name: who.name, manager: who.manager, pages: menuOf(who.manager, who.pages) };
@@ -585,15 +590,21 @@ export default {
             return json({ ok: true, name });
           }
           if (b.action === "login") {
-            const count = { op: "limit", k: "wrong:" + who.login, max: 30, ms: 3600000 }, current = String(b.current ?? "").slice(0, 200);
-            if ((await (await store(env, { ...count, peek: true })).json()).limited) return json({ error: "Too many wrong passwords. Wait an hour." }, 429);
-            if (!(await (await store(env, { op: "verify", id: who.id, password: current })).json()).ok && !(who.manager && await emergency(env, current))) {
-              await store(env, count); await note(env, who.name, "Wrong password on the Settings page");
-              return json({ error: "Your current password is not right." }, 400);
+            // employees are already logged in, so they are not asked for their old password; the manager is, because
+            // that account can open and change everything
+            if (who.manager) {
+              const count = { op: "limit", k: "wrong:" + who.login, max: 30, ms: 3600000 }, current = String(b.current ?? "").slice(0, 200);
+              if ((await (await store(env, { ...count, peek: true })).json()).limited) return json({ error: "Too many wrong passwords. Wait an hour." }, 429);
+              if (!(await (await store(env, { op: "verify", id: who.id, password: current })).json()).ok && !await emergency(env, current)) {
+                await store(env, count); await note(env, who.name, "Wrong password on the Settings page");
+                return json({ error: "Your current password is not right." }, 400);
+              }
             }
             const login = personName(b.username).toLowerCase(), password = typeof b.password === "string" ? b.password : "";
             if (!/^[\p{L}\p{N}][\p{L}\p{N} ._@'-]{2,59}$/u.test(login)) return json({ error: "The username needs at least 3 letters or numbers." }, 400);
             if (login === "manager" && !who.manager) return json({ error: "That username is taken. Please choose another one." }, 409);
+            if (pick && !password) return json({ error: "Please choose a new password." }, 400);
+            if (password && (await (await store(env, { op: "verify", id: who.id, password })).json()).ok) return json({ error: "Please choose a password that is different from the one you have now." }, 400);
             const bad = password && weak(password, [login, who.name]);
             if (bad) return json({ error: bad }, 400);
             if (password && password !== password.trim()) return json({ error: "The password cannot start or end with a space." }, 400);

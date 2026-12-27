@@ -45,8 +45,9 @@
     catch (e) { return stop('Could not check this page', 'The service did not answer. Check your connection.', true); }
     if (r.status === 401) return end('away');
     if (!r.ok) return stop('Could not check this page', 'The service could not check this page just now.', true);
-    sessionStorage.setItem('staffPages', JSON.stringify(d.pages));
+    if (d.why !== 'password') sessionStorage.setItem('staffPages', JSON.stringify(d.pages));
     window.dispatchEvent(new Event('staffpages'));
+    if (!d.ok && d.why === 'password') return end('pick'); // still the first password: the login page asks for an own one
     if (!d.ok && d.why === 'position') return stop('Not part of your position', 'Your position does not include this page. Ask the manager if you need it.');
     if (!d.ok) return stop('This page did not pass its check', d.state === 'unknown' ? 'The page could not be compared with its lock just now. Please try again in a moment.'
       : 'Its code does not fit its lock, so it stays closed. Please tell the manager. The manager can check it on the Pages page.', true);

@@ -226,7 +226,7 @@
         <label class="field"><span>Username</span><input type="text" name="username" required minlength="3" maxlength="60" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
         <label class="field half"><span>New password (empty = keep)</span><input type="password" name="password" minlength="10" maxlength="200" autocomplete="new-password"></label>
         <label class="field half"><span>New password again</span><input type="password" name="again" maxlength="200" autocomplete="new-password"></label>
-        <label class="field"><span>Your current password</span><input type="password" name="current" required maxlength="200" autocomplete="current-password"></label>
+        <label class="field" id="curBox" hidden><span>Your current password</span><input type="password" name="current" maxlength="200" autocomplete="current-password"></label>
         <label class="showpw"><input type="checkbox" id="showpw"> Show passwords</label>
         <button class="btn wide" type="submit">Save username and password</button>
       </form>
@@ -259,6 +259,7 @@
     L.username.value = me.username; C.name.value = me.name; C.email.value = me.email;
     C.phone.value = me.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
     C.name.readOnly = !me.manager;
+    $('curBox').hidden = !me.manager; L.current.required = me.manager; // employees are already logged in, so they are not asked again
     $('nameNote').textContent = me.manager ? 'Your name shows on reports and changes you make.' : 'Your name shows on your reports, so only the manager can change it.';
     $('own').textContent = 'You log in with your username. A good password is three or four words that only make sense to you.'
       + (me.manager ? ' The password in Cloudflare keeps working as your emergency key, with the name “manager”.' : '');

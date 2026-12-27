@@ -166,7 +166,7 @@
 
 <main>
   <div class="wrap staff">
-    <div class="card login">
+    <div class="card login" id="loginCard">
       <h2>Staff login</h2>
       <p>For Work House employees only. Type your name or username and your password.</p>
       <p class="msg err" id="err" role="alert" hidden></p>
@@ -177,6 +177,19 @@
         <button class="btn wide" type="submit" id="go">Log in</button>
       </form>
       <p class="hint">Forgot your password? Ask the manager for a new one. The manager logs in with the name “manager”.</p>
+    </div>
+    <div class="card login" id="pickCard" hidden>
+      <h2>Choose your own password</h2>
+      <p>Hi <b id="pickName"></b>. The password you got from the manager is only for your first login. Choose your own now. You need it every time you log in.</p>
+      <p class="msg err" id="pickErr" role="alert" hidden></p>
+      <form id="pickForm">
+        <input type="text" name="username" autocomplete="username" hidden>
+        <label class="field"><span>New password</span><input type="password" name="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+        <label class="field"><span>New password again</span><input type="password" name="again" required maxlength="200" autocomplete="new-password"></label>
+        <label class="showpw"><input type="checkbox" id="showpick"> Show passwords</label>
+        <button class="btn wide" type="submit" id="pickGo">Save and continue</button>
+      </form>
+      <p class="hint">At least 10 characters. Three or four words that only make sense to you work well. Don't share it, not even with the manager.</p>
     </div>
   </div>
 </main>
@@ -204,18 +217,47 @@
   if (sessionStorage.getItem('staffToken') && Number(sessionStorage.getItem('staffUntil')) > Date.now()) enter();
   const why = sessionStorage.getItem('staffWhy'); sessionStorage.removeItem('staffWhy');
   const f = document.getElementById('loginForm'), err = document.getElementById('err'), go = document.getElementById('go');
-  if (why) { err.textContent = why === 'idle' ? 'You were logged out because the page was not used for 15 minutes. Please log in again.' : 'You left the staff pages. Please log in again.'; err.hidden = false; }
+  if (why) { err.textContent = why === 'pick' ? 'Please log in again. You will then choose your own password.' : why === 'idle' ? 'You were logged out because the page was not used for 15 minutes. Please log in again.' : 'You left the staff pages. Please log in again.'; err.hidden = false; }
   document.getElementById('showpw').addEventListener('change', e => { f.password.type = e.target.checked ? 'text' : 'password'; });
+  function start(d) {
+    sessionStorage.removeItem('staffLeft');
+    sessionStorage.setItem('staffToken', d.token); sessionStorage.setItem('staffUntil', d.until);
+    sessionStorage.setItem('staffName', d.name || ''); sessionStorage.setItem('staffManager', d.manager ? '1' : ''); sessionStorage.setItem('staffPages', JSON.stringify(d.pages || []));
+    return enter();
+  }
+  // first login: the login only starts after the person has chosen an own password. Until then it is kept nowhere
+  // but here, so leaving or reloading this screen means logging in again.
+  const card = id => document.getElementById(id), pf = card('pickForm');
+  let first = null;
+  function askPassword(d) {
+    first = d; pf.reset(); pf.password.type = pf.again.type = 'password'; card('pickErr').hidden = true;
+    pf.username.value = d.username || d.name; card('pickName').textContent = d.name;
+    card('loginCard').hidden = true; card('pickCard').hidden = false; pf.password.focus();
+  }
+  function backToLogin(text) { first = null; pf.reset(); card('pickCard').hidden = true; card('loginCard').hidden = false; err.textContent = text; err.hidden = false; }
+  card('showpick').addEventListener('change', e => { pf.password.type = pf.again.type = e.target.checked ? 'text' : 'password'; });
+  pf.addEventListener('submit', async e => {
+    e.preventDefault(); const box = card('pickErr'), b = card('pickGo'), bad = t => { box.textContent = t; box.hidden = false; };
+    box.hidden = true;
+    if (pf.password.value !== pf.again.value) return bad('The two passwords are not the same.');
+    b.disabled = true;
+    try {
+      const r = await fetch(window.JOBS_API + '/staff/me', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + first.token }, body: JSON.stringify({ action: 'login', username: first.username, password: pf.password.value }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401) backToLogin('Please log in again.');
+      else if (!r.ok || !d.token) bad(d.error || 'Could not save the password. Please try again.');
+      else if (!start({ ...first, token: d.token, until: d.until })) backToLogin('Your new password is saved, but you have no pages yet. Ask the manager to give you a position.');
+    } catch (x) { bad('Could not reach the service. Check your connection and try again.'); }
+    b.disabled = false;
+  });
   f.addEventListener('submit', async e => {
     e.preventDefault(); err.hidden = true; go.disabled = true; go.textContent = 'Logging in…';
     try {
       const r = await fetch(window.JOBS_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.username.value, password: f.password.value }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok && d.token) {
-        sessionStorage.removeItem('staffLeft');
-        sessionStorage.setItem('staffToken', d.token); sessionStorage.setItem('staffUntil', d.until);
-        sessionStorage.setItem('staffName', d.name || ''); sessionStorage.setItem('staffManager', d.manager ? '1' : ''); sessionStorage.setItem('staffPages', JSON.stringify(d.pages || []));
-        if (!enter()) { err.textContent = 'Your login works, but you have no pages yet. Ask the manager to give you a position.'; err.hidden = false; }
+      if (r.ok && d.token && d.pick) askPassword(d);
+      else if (r.ok && d.token) {
+        if (!start(d)) { err.textContent = 'Your login works, but you have no pages yet. Ask the manager to give you a position.'; err.hidden = false; }
       } else { err.textContent = d.error || 'Could not log in.'; err.hidden = false; }
     } catch (x) { err.textContent = 'Could not reach the job board service. Check your connection and try again.'; err.hidden = false; }
     go.disabled = false; go.textContent = 'Log in'; f.password.value = '';
