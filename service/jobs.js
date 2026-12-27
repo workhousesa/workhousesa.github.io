@@ -369,7 +369,7 @@ const personName = v => clean(v, 60).replace(/\s+/g, " ");
 const hex = async data => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map(b => b.toString(16).padStart(2, "0")).join("");
 async function readCodes(env) {
   const one = async f => {
-    const r = await fetch(env.SITE + f + "?check=" + Date.now(), { redirect: "error", cf: { cacheTtl: 0 } });
+    const r = await fetch(env.SITE + f + "?check=" + Date.now(), { redirect: "manual", cf: { cacheTtl: 0 } });
     if (!r.ok) throw new Error(f + " " + r.status);
     return f + ":" + await hex(await r.arrayBuffer());
   };
