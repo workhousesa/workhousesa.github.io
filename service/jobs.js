@@ -362,10 +362,12 @@ async function slow(salt, password) {
   return "own:" + b64(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, k, 256));
 }
 // what is wrong with a picked password, or ""
-function weak(password, names, least) { // least: 6 characters for employees, 10 for the manager
+function weak(password, names, manager) { // employees may pick anything of 6 characters or more; the manager's rules are stricter
+  const least = manager ? 10 : 6;
   const p = password.toLowerCase(), plain = p.replace(/[^a-z0-9]/g, "");
   if (password.length < least) return `The new password needs at least ${least} characters.`;
   if (password.length > 200) return "The new password is too long.";
+  if (!manager) return "";
   if (new Set(p).size < 5 || /^(0?12345|654321|qwerty|abcdef|password)/.test(plain) || /^(password|workhouse|theworkhouse|sanantonio)\d*$/.test(plain)) return "That password is too easy to guess. Please choose another one.";
   if (names.some(n => n && n.length > 2 && plain.replace(/\d/g, "") === n.toLowerCase().replace(/[^a-z]/g, ""))) return "The password cannot be your name.";
   return "";
@@ -634,7 +636,7 @@ export default {
             if (login === "manager" && !who.manager) return json({ error: "That username is taken. Please choose another one." }, 409);
             if (pick && !password) return json({ error: "Please choose a new password." }, 400);
             if (password && (await (await store(env, { op: "verify", id: who.id, password })).json()).ok) return json({ error: "Please choose a password that is different from the one you have now." }, 400);
-            const bad = password && weak(password, [login, who.name], who.manager ? 10 : 6);
+            const bad = password && weak(password, [login, who.name], who.manager);
             if (bad) return json({ error: bad }, 400);
             if (password && password !== password.trim()) return json({ error: "The password cannot start or end with a space." }, 400);
             if (!password && login === who.login) return json({ error: "Nothing was changed." }, 400);
