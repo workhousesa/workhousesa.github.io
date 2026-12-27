@@ -198,6 +198,11 @@
   .tile:hover { border-color: #005ea2; box-shadow: 0 2px 8px rgba(0,0,0,.12); } .tile:focus-visible { outline: 4px solid #2491ff; }
   .tile b { display: block; font-size: 1.1rem; color: #162e51; margin-bottom: 4px; } .tile span { display: block; color: var(--muted); font-size: .95rem; line-height: 1.45; }
   .tile.plus { border-style: dashed; border-top-width: 1px; display: grid; place-content: center; text-align: center; min-height: 90px; } .tile.plus b { margin: 0; color: #005ea2; }
+  .names { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .names a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 13px 16px; min-height: 48px; text-decoration: none; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .names a:last-child { border-bottom: 0; } .names a:hover { background: #f0f6fa; } .names a:focus-visible { outline: 4px solid #2491ff; outline-offset: -4px; }
+  .names b { font-size: 1.1rem; color: #162e51; } .names span { color: var(--muted); font-size: .95rem; }
+  .phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .staff .phead h2 { margin: 0; }
   .goback { display: inline-block; font-weight: 700; padding: 8px 0; margin-bottom: 8px; }
   code.c { font-size: 1rem; white-space: nowrap; }
 </style>
@@ -263,14 +268,18 @@
         <p class="small">Give this to them now. The password is shown only once. They can change it on their Settings page.</p>
         <div class="bar-btns"><button class="act" type="button" id="invCopy">Copy the login</button><button class="act alt" type="button" id="invHide">Done</button></div>
       </div>
-      <form class="card add" id="addForm">
+      <div id="peopleList">
+        <div class="phead"><h2>Employees <span class="count" id="n">0</span></h2><a class="act" href="#tab-people/new" id="addOpen">+ Add employee</a></div>
+        <div id="names"></div>
+      </div>
+      <a class="goback" href="#tab-people" id="peopleBack" hidden>← All employees</a>
+      <form class="card add" id="addForm" hidden>
         <label class="field"><span>Name</span><input type="text" name="person" required maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First and last name"></label>
         <label class="field"><span>Phone</span><input type="tel" name="phone" maxlength="20" autocomplete="off" placeholder="210-555-0000"></label>
         <label class="field"><span>Email</span><input type="email" name="email" maxlength="120" autocomplete="off" placeholder="name@example.com"></label>
         <label class="field"><span>Position</span><select name="group" required></select></label>
         <button class="btn" type="submit" id="add">Add employee</button>
       </form>
-      <h2>Employees <span class="count" id="n">0</span></h2>
       <div class="list" id="list"></div>
     </section>
 
@@ -322,6 +331,7 @@
     document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== t; });
     $('err').hidden = true; window.scrollTo({ top: 0, behavior: 'instant' });
     if (t === 'groups' && D) drawGroups();
+    if (t === 'people' && D) drawPeople();
     if (t === 'safe') loadLog().catch(fail);
   }
   window.addEventListener('hashchange', openTab);
@@ -384,15 +394,21 @@
       await load();
     });
   });
+  // #tab-people lists the names; #tab-people/<id> is the page of one employee, #tab-people/new adds one
+  const openPerson = () => (location.hash.match(/^#tab-people\/(.+)$/) || [])[1] || '';
   function drawPeople() {
+    const id = openPerson(), one = D.people.find(p => p.id === id), add = id === 'new', spot = p => (D.groups.find(g => g.id === p.grp) || { name: 'No position' }).name;
+    $('peopleList').hidden = !!one || add; $('peopleBack').hidden = !one && !add; $('addForm').hidden = !add; $('list').hidden = !one;
+    $('names').innerHTML = D.people.length ? '<div class="names">' + [...D.people].sort((a, b) => a.name.localeCompare(b.name)).map(p => '<a href="#tab-people/' + esc(p.id) + '"><b>' + esc(p.name) + '</b><span>' + esc(spot(p)) + '</span></a>').join('') + '</div>' : '<p class="none">No employees yet. Press Add employee.</p>';
+    if (location.hash.startsWith('#tab-people')) { $('title').textContent = one ? one.name : add ? 'Add employee' : TITLES.people; document.title = $('title').textContent + ' · Admin · The Work House'; }
     const chosen = $('addForm').group.value;
     $('addForm').group.innerHTML = options(chosen || (D.groups.length === 1 ? D.groups[0].id : ''));
     $('n').textContent = D.people.length;
-    $('list').innerHTML = D.people.length ? D.people.map(p => '<form class="post person" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"><h3>' + esc(p.name) + (p.login !== p.name.toLowerCase() ? ' <span class="when">username ' + esc(p.login) + '</span>' : '') + '</h3>'
+    $('list').innerHTML = one ? [one].map(p => '<form class="post person" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"><h3>' + esc(p.name) + (p.login !== p.name.toLowerCase() ? ' <span class="when">username ' + esc(p.login) + '</span>' : '') + '</h3>'
       + '<label class="field"><span>Position</span><select name="group">' + options(p.grp) + '</select></label><label class="field"><span>Phone</span><input type="tel" name="phone" maxlength="20" value="' + esc(nicePhone(p.phone)) + '"></label><label class="field"><span>Email</span><input type="email" name="email" maxlength="120" value="' + esc(p.email || '') + '"></label>'
       + '<span class="when">' + (!p.ready ? 'No password yet. Press New password.' : p.last ? 'Last logged in ' + ago(p.last) : 'Not logged in yet') + '</span>'
       + '<div class="bar-btns"><button class="act" type="submit">Save</button><button class="act alt" type="button" data-do="password">New password</button><button class="act no" type="button" data-do="remove">Remove</button></div></form>').join('')
-      : '<p class="none">No employees yet. Add the first one above.</p>';
+      : '';
   }
   // #tab-groups shows a tile per position; #tab-groups/<id> is the page of one position, #tab-groups/new adds one
   const openGroup = () => (location.hash.match(/^#tab-groups\/(.+)$/) || [])[1] || '';
@@ -428,13 +444,13 @@
   }
   $('invCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(invMsg); $('invCopy').textContent = 'Copied'; } catch (x) { prompt('Copy this:', invMsg); } });
   $('invHide').addEventListener('click', () => { $('inv').hidden = true; $('invName').textContent = $('invPw').textContent = invMsg = ''; });
-  $('addForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act($('add'), async () => { const d = await call('/staff/people', { name: f.person.value, phone: f.phone.value, email: f.email.value, group: f.group.value }); f.reset(); await load(); showPassword(d); }); });
-  $('list').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { await call('/staff/people/' + f.dataset.id, { action: 'save', phone: f.phone.value, email: f.email.value, group: f.group.value }); await load(); }); });
+  $('addForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act($('add'), async () => { const d = await call('/staff/people', { name: f.person.value, phone: f.phone.value, email: f.email.value, group: f.group.value }); f.reset(); await load(); location.hash = '#tab-people'; showPassword(d); }); });
+  $('list').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { await call('/staff/people/' + f.dataset.id, { action: 'save', phone: f.phone.value, email: f.email.value, group: f.group.value }); await load(); location.hash = '#tab-people'; }); });
   $('list').addEventListener('click', e => {
     const b = e.target.closest('[data-do]'); if (!b) return;
     const { id, name } = b.closest('form').dataset, action = b.dataset.do;
     if (!confirm(action === 'password' ? 'Make a new password for ' + name + '? The old one stops working right away.' : 'Remove ' + name + '? They are logged out right away and can no longer log in.')) return;
-    act(b, async () => { const d = await call('/staff/people/' + id, { action }); await load(); if (action === 'password') showPassword(d); });
+    act(b, async () => { const d = await call('/staff/people/' + id, { action }); await load(); if (action === 'password') showPassword(d); else location.hash = '#tab-people'; });
   });
   const saveGroup = (f, id) => call('/staff/groups' + (id ? '/' + id : ''), { action: 'save', name: f.elements.name.value, pages: [...f.querySelectorAll('[name=pages]:checked')].map(x => x.value) });
   const groupsDone = async () => { await load(); location.hash = '#tab-groups'; };
