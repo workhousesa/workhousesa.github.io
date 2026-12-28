@@ -380,7 +380,7 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 /* Staff pages: their own dark bar, one row with every option and Log out */
 .staffpage .idstrip { display: none; }
 .staffpage header.top { background: #162e51 !important; border: 0 !important; box-shadow: none !important; position: sticky; top: 0; z-index: 10; padding-top: env(safe-area-inset-top); }
-.sbar { display: flex; align-items: stretch; max-width: 1200px; margin: 0 auto; height: 58px; padding: 0 12px; }
+.sbar { display: flex; align-items: stretch; max-width: 1320px; margin: 0 auto; height: 58px; padding: 0 12px; }
 .shome { flex: none; display: grid; place-items: center; width: 44px; color: #ffbe2e; }
 .shome svg { width: 28px; height: 28px; }
 .snav { flex: 1 1 auto; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; position: relative; }

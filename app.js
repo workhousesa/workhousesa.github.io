@@ -51,13 +51,13 @@
   // Staff pages have their own bar instead of the public header: one row with every option and Log out.
   // It comes from the service: the pages this person's position has. Only our own staff pages can be in it.
   const S = {
-    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', settings: 'Settings', out: 'Log out', menu: 'Staff menu',
+    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu',
           over: 'Overview', ajobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' },
-    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal',
+    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal',
           over: 'Resumen', ajobs: 'Trabajos', people: 'Empleados', groups: 'Puestos', pages: 'Páginas', safe: 'Seguridad' }
   };
   // shorter names on phones and smaller windows, so the row fits next to Log out
-  const SHORT = { en: { jobs: 'Jobs', incident: 'Incident', daily: 'Daily' }, es: { incident: 'Incidente', daily: 'Diario' } };
+  const SHORT = { en: { jobs: 'Jobs', incident: 'Incident', daily: 'Daily', reorder: 'Reorder' }, es: { incident: 'Incidente', daily: 'Diario', reorder: 'Pedidos' } };
   const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['people', 'people'], ['groups', 'groups'], ['pages', 'pages'], ['safe', 'safe']]; // the parts of the Admin page
   function links() {
     let list = []; try { list = JSON.parse(kept('staffPages')) || []; } catch (e) {}
@@ -68,7 +68,7 @@
     });
   }
   function staffBar() {
-    const head = document.querySelector('header.top'), lang = document.documentElement.lang === 'es' ? 'es' : 'en', t = { ...S[lang], ...(window.innerWidth < 1100 && SHORT[lang]) }, list = links();
+    const head = document.querySelector('header.top'), lang = document.documentElement.lang === 'es' ? 'es' : 'en', t = { ...S[lang], ...(window.innerWidth < 1320 && SHORT[lang]) }, list = links();
     const old = head.querySelector('.snav'), was = old ? old.scrollLeft : 0;
     const own = list.find(l => l.name === 'settings'); // stays in sight next to Log out
     document.body.classList.add('staffpage');

@@ -248,6 +248,8 @@
 
     <section data-panel="over" hidden>
       <div class="nums" id="nums"></div>
+      <div class="phead" style="margin:26px 0 12px"><h2>Needs reordering <span class="count" id="nOrder">0</span></h2><a class="act alt" href="staff-reorder.html">Open the reorder list</a></div>
+      <div id="orders"></div>
       <h2>Site visits, last 30 days</h2>
       <div class="bars" id="bars" role="img"></div>
       <div class="axis"><span id="from"></span><span>Today</span></div>
@@ -276,6 +278,7 @@
         <div id="names"></div>
       </div>
       <a class="goback" href="#tab-people" id="peopleBack" hidden>← All employees</a>
+      <p class="msg err" id="noPos" hidden>There are no positions yet, and every new employee needs one. <a href="#tab-groups/new">Add a position first</a>.</p>
       <form class="card add" id="addForm" hidden>
         <label class="field"><span>Name</span><input type="text" name="person" required maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="First and last name"></label>
         <label class="field"><span>Phone</span><input type="tel" name="phone" maxlength="20" autocomplete="off" placeholder="210-555-0000"></label>
@@ -348,7 +351,7 @@
   const { $, esc, ago, call, fail } = Staff;
   let D = null;
   const NAMES = { 'index.html': 'Home', 'help.html': 'Get Help', 'jobs.html': 'Find a Job', 'post-job.html': 'Post a Job', 'involved.html': 'Get Involved', 'policies.html': 'Policies',
-    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-settings.html': 'Settings' };
+    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-inventory.html': 'Inventory', 'staff-reorder.html': 'Reorder list', 'staff-settings.html': 'Settings' };
   // the bar at the top links to the parts of this page: #tab-over, #tab-jobs ...
   const TITLES = { over: 'Overview', jobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' };
   function openTab() {
@@ -366,11 +369,11 @@
   const nicePhone = p => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
   const ticks = on => '<fieldset class="checks"><legend>Pages</legend>' + D.pages.map(p => '<label><input type="checkbox" name="pages" value="' + esc(p.key) + '"' + (on.includes(p.key) ? ' checked' : '') + '><span>' + esc(p.name) + '<small>' + esc(p.about) + '</small></span></label>').join('') + '</fieldset>';
   const groupForm = g => '<label class="field"><span>Position name</span><input type="text" name="name" required maxlength="60" autocomplete="off" value="' + esc(g ? g.name : '') + '"></label>' + ticks(g ? g.pages : [])
-    + '<div class="bar-btns"><button class="act" type="submit">' + (g ? 'Save' : 'Add position') + '</button>' + (g ? '<button class="act no" type="button" data-remove>Remove</button>' : '') + '</div>';
+    + '<div class="bar-btns"><button class="act" type="submit">' + (g ? 'Save' : 'Add position') + '</button>' + (g ? '<button class="act no" type="button" data-remove>Delete position</button>' : '') + '</div>';
 
   function drawOverview() {
     const sum = (n, k, page) => D.visits.filter(v => D.days.slice(-n).includes(v.day) && (!page || v.page === page)).reduce((t, v) => t + v[k], 0);
-    $('nums').innerHTML = [[sum(1, 'visits'), 'visits today'], [sum(7, 'visits'), 'visits in 7 days'], [D.waiting, 'jobs waiting for approval'], [D.live, 'jobs on the board'], [D.reports, 'reports in 7 days'], [D.notEmailed, 'reports not emailed'], [D.people.length, 'employees'], [D.online, 'logged in now']]
+    $('nums').innerHTML = [[sum(1, 'visits'), 'visits today'], [sum(7, 'visits'), 'visits in 7 days'], [D.waiting, 'jobs waiting for approval'], [D.live, 'jobs on the board'], [D.reorder.filter(r => r.status === 'open').length, 'items to reorder'], [D.reports, 'reports in 7 days'], [D.notEmailed, 'reports not emailed'], [D.people.length, 'employees'], [D.online, 'logged in now']]
       .map(([n, t]) => '<div class="num"><b>' + n + '</b><span>' + t + '</span></div>').join('');
     const per = D.days.map(d => D.visits.filter(v => v.day === d).reduce((t, v) => t + v.visits, 0)), top = Math.max(1, ...per);
     const day = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -378,6 +381,12 @@
     $('bars').setAttribute('aria-label', 'Visits per day, ' + sum(30, 'visits') + ' in 30 days, most in one day ' + Math.max(...per));
     $('from').textContent = day(D.days[0]);
     $('views').innerHTML = ['index.html', 'help.html', 'jobs.html', 'post-job.html', 'involved.html', 'policies.html'].map(p => '<tr><td>' + NAMES[p] + '</td>' + [1, 7, 30].map(n => '<td class="n">' + sum(n, 'views', p) + '</td>').join('') + '</tr>').join('');
+  }
+  function drawOrders() {
+    const open = D.reorder.filter(r => r.status === 'open'), sent = D.reorder.length - open.length;
+    $('nOrder').textContent = open.length;
+    $('orders').innerHTML = (open.length ? '<table><thead><tr><th>Item</th><th>Inventory</th><th>Order</th><th>Asked by</th></tr></thead><tbody>' + open.slice(0, 10).map(r => '<tr><td><b>' + esc(r.item_name) + '</b>' + (r.note ? '<br><span class="when">' + esc(r.note) + '</span>' : '') + '</td><td>' + esc(r.list_name) + '</td><td>' + esc(r.qty || '-') + '</td><td>' + esc(r.by_name) + '<br><span class="when">' + ago(r.created) + '</span></td></tr>').join('') + '</tbody></table>' : '<p class="none">Nothing needs reordering.</p>')
+      + (open.length > 10 || sent ? '<p class="secp" style="margin:10px 0 0">' + [open.length > 10 && (open.length - 10) + ' more on the reorder list.', sent && sent + ' ordered and on the way.'].filter(Boolean).join(' ') + '</p>' : '');
   }
   let jobs = [];
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -424,7 +433,7 @@
   const openPerson = () => (location.hash.match(/^#tab-people\/(.+)$/) || [])[1] || '';
   function drawPeople() {
     const id = openPerson(), one = D.people.find(p => p.id === id), add = id === 'new', spot = p => (D.groups.find(g => g.id === p.grp) || { name: 'No position' }).name;
-    $('peopleList').hidden = !!one || add; $('peopleBack').hidden = !one && !add; $('addForm').hidden = !add; $('list').hidden = !one;
+    $('peopleList').hidden = !!one || add; $('peopleBack').hidden = !one && !add; $('addForm').hidden = !add || !D.groups.length; $('noPos').hidden = !add || !!D.groups.length; $('list').hidden = !one;
     $('names').innerHTML = D.people.length ? '<div class="names">' + [...D.people].sort((a, b) => a.name.localeCompare(b.name)).map(p => '<a href="#tab-people/' + esc(p.id) + '"><b>' + esc(p.name) + '</b><span>' + esc(spot(p)) + '</span></a>').join('') + '</div>' : '<p class="none">No employees yet. Press Add employee.</p>';
     if (location.hash.startsWith('#tab-people')) { $('title').textContent = one ? one.name : add ? 'Add employee' : TITLES.people; document.title = $('title').textContent + ' · Admin · The Work House'; }
     const chosen = $('addForm').group.value;
@@ -460,7 +469,7 @@
     $('pageWarn').hidden = !bad.length;
     $('pageWarn').textContent = bad.some(f => f.state === 'changed') ? 'Some staff pages changed since you locked them, so they are closed for staff. Open Pages at the top.' : 'The staff pages are not locked yet, so they are closed for staff. Open Pages at the top.';
   }
-  async function load() { [D, jobs] = await Promise.all([call('/staff/admin'), call('/staff/jobs')]); drawOverview(); drawJobs(); drawPeople(); drawGroups(); drawPages(D.check); }
+  async function load() { [D, jobs] = await Promise.all([call('/staff/admin'), call('/staff/jobs')]); drawOverview(); drawOrders(); drawJobs(); drawPeople(); drawGroups(); drawPages(D.check); }
   async function loadLog() {
     $('log').innerHTML = (await call('/staff/log')).map(l => '<p><span class="' + (l.what.startsWith('Wrong') ? 'bad' : '') + '">' + esc(l.who) + ': ' + esc(l.what) + '</span> <span class="when">' + new Date(l.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span></p>').join('');
   }
@@ -489,7 +498,8 @@
   $('groupEdit').addEventListener('click', e => {
     const b = e.target.closest('[data-remove]'); if (!b) return;
     const g = D.groups.find(x => x.id === openGroup());
-    if (g && confirm('Remove the position ' + g.name + '?')) act(b, async () => { await call('/staff/groups/' + g.id, { action: 'remove' }); await groupsDone(); });
+    const who = g ? D.people.filter(p => p.grp === g.id).map(p => p.name) : [];
+    if (g && confirm('Delete the position ' + g.name + ' completely?' + (g.tasks.length ? ' Its assignments are deleted too.' : '') + (who.length ? '\n\nThese employees will have no position, and can open only their Settings page until you give them another one: ' + who.join(', ') + '.' : '') + '\n\nThis cannot be undone.')) act(b, async () => { await call('/staff/groups/' + g.id, { action: 'remove' }); await groupsDone(); });
   });
   // only the list of assignments is drawn again, so ticks that are not saved yet stay
   const taskCall = async body => { const g = D.groups.find(x => x.id === openGroup()); g.tasks = (await call('/staff/groups/' + g.id, body)).tasks; drawTasks(g); };

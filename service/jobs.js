@@ -12,6 +12,12 @@
 //   POST /staff/jobs/<id> {action, until}  action: approve | reject | remove.  until: YYYY-MM-DD, last day it shows
 //   GET  /staff/reports?kind&q&from&to   everyone's reports, newest first, 50 at a time. Read only for employees
 //   POST /staff/reports {id, kind, data} kind: incident | daily. Saves the report, then emails it; answers {emailed}
+//   GET  /staff/inventory                every inventory with its items, and which items are on the reorder list
+//   POST /staff/inventory {action}       itemAdd {list, name, have} | count {item, have} | reorder {item, qty, note} | unmark {item}
+//                                        manager only: listAdd {name} | listSave {list, name} | listRemove {list} |
+//                                        itemSave {item, name} | itemRemove {item}
+//   GET  /staff/reorder                  what must be reordered, what is ordered, and the last 50 that are finished
+//   POST /staff/reorder {id, action}     action: ordered | back (not ordered after all) | done (it arrived) | cancel (not needed)
 //   POST /staff/reports/<id> {action}    action: email (try the email again) | change {data, why, seen}, manager only
 // Manager only:
 //   POST /staff/jobs {job, until}        adds a job straight to the board;  /staff/jobs/<id> {action: edit, job, until} changes one
@@ -65,6 +71,8 @@ const PAGES = [
   { key: "incident", file: "staff-report.html?kind=incident", name: "Incident report", about: "Write and send an incident report" },
   { key: "daily", file: "staff-report.html?kind=daily", name: "Daily report", about: "Write and send a daily report" },
   { key: "reports", file: "staff-reports.html", name: "Reports", about: "Find, read, download and print everyone's reports. They cannot change a report" },
+  { key: "inventory", file: "staff-inventory.html", name: "Inventory", about: "Count supplies, add items and mark what needs reordering" },
+  { key: "reorder", file: "staff-reorder.html", name: "Reorder list", about: "See what needs reordering and mark it ordered or arrived" },
   { key: "settings", file: "staff-settings.html", name: "Settings", everyone: true }
 ];
 const FILES = ["staff.html", "staff-setup.html", ...new Set(PAGES.map(p => p.file.split("?")[0]))];
@@ -89,10 +97,6 @@ export class JobStore {
     this.sql.exec("CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, page TEXT NOT NULL, views INTEGER NOT NULL, visits INTEGER NOT NULL, PRIMARY KEY (day, page))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS locks (file TEXT PRIMARY KEY, code TEXT, locked INTEGER, seen TEXT, checked INTEGER)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, pages TEXT NOT NULL)");
-    if (!this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'started'").toArray().length) {
-      this.sql.exec("CREATE TABLE started (t INTEGER)");
-      this.sql.exec("INSERT INTO groups (id, name, pages) VALUES (?, 'Front desk', ?)", crypto.randomUUID(), JSON.stringify(["jobs", "incident", "daily", "reports"]));
-    }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS reports (
       id TEXT PRIMARY KEY, kind TEXT NOT NULL, by_id TEXT NOT NULL, by_name TEXT NOT NULL,
       data TEXT NOT NULL, created INTEGER NOT NULL, emailed INTEGER)`);
@@ -115,6 +119,16 @@ export class JobStore {
     // the assignments of a position: [{id, text}] (added later too)
     if (!this.sql.exec("PRAGMA table_info(groups)").toArray().some(c => c.name === "tasks"))
       this.sql.exec("ALTER TABLE groups ADD COLUMN tasks TEXT NOT NULL DEFAULT '[]'");
+    // supplies: separate inventories, their items, and everything that was ever put on the reorder list. A reorder
+    // keeps the names it had, so it still reads right after an item or inventory is renamed or removed.
+    // status: open (must be ordered) | ordered | done (arrived) | cancelled
+    this.sql.exec("CREATE TABLE IF NOT EXISTS inventories (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, list TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, have INTEGER, created INTEGER NOT NULL, UNIQUE (list, name))");
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS reorders (
+      id TEXT PRIMARY KEY, item TEXT NOT NULL, item_name TEXT NOT NULL, list_name TEXT NOT NULL, qty TEXT, note TEXT,
+      status TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL,
+      ordered_by TEXT, ordered INTEGER, ended_by TEXT, ended INTEGER)`);
+    this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_reorder ON reorders (item) WHERE status IN ('open', 'ordered')");
   }
   // simple limiter: at most `max` events with key k in the last `ms`
   limited(k, max, ms, peek) { // peek: only look, don't count this one
@@ -135,8 +149,88 @@ export class JobStore {
   rows(where = "", more = "", ...args) {
     return this.sql.exec(`SELECT id, status, type, biz, title, phone, pay, place AS "where", details, posted, until, created${more} FROM jobs ${where} ORDER BY created DESC`, ...args).toArray();
   }
+  // what is on the reorder list now, with how many are left
+  reorders() {
+    return this.sql.exec(`SELECT r.*, i.have FROM reorders r LEFT JOIN items i ON i.id = r.item
+      WHERE r.status IN ('open', 'ordered') ORDER BY r.list_name COLLATE NOCASE, r.item_name COLLATE NOCASE`).toArray();
+  }
+  // one change to the inventories; answers {ok, what} (what goes in the log) or {error}
+  stock(a) {
+    const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0];
+    const list = a.list ? one("SELECT * FROM inventories WHERE id = ?", a.list) : null;
+    const item = a.item ? one("SELECT i.*, l.name AS list_name FROM items i JOIN inventories l ON l.id = i.list WHERE i.id = ?", a.item) : null;
+    const on = item && one("SELECT * FROM reorders WHERE item = ? AND status IN ('open', 'ordered')", item.id);
+    if (a.action === "listAdd" || a.action === "listSave") {
+      if (a.action === "listSave" && !list) return { error: "That inventory is no longer there." };
+      if (one("SELECT id FROM inventories WHERE name = ? AND id != ?", a.name, a.list || "")) return { error: "There is already an inventory with that name." };
+      if (list) {
+        this.sql.exec("UPDATE inventories SET name = ? WHERE id = ?", a.name, list.id);
+        this.sql.exec("UPDATE reorders SET list_name = ? WHERE status IN ('open', 'ordered') AND item IN (SELECT id FROM items WHERE list = ?)", a.name, list.id);
+        return { ok: true, what: `Renamed the inventory ${list.name} to ${a.name}` };
+      }
+      this.sql.exec("INSERT INTO inventories (id, name, created) VALUES (?, ?, ?)", a.id, a.name, Date.now());
+      return { ok: true, id: a.id, what: "Added the inventory " + a.name };
+    }
+    if (a.action === "listRemove") {
+      if (!list) return { ok: true };
+      if (one("SELECT id FROM reorders WHERE status IN ('open', 'ordered') AND item IN (SELECT id FROM items WHERE list = ?)", list.id)) return { error: "Something in this inventory is still on the reorder list. Finish that first." };
+      this.sql.exec("DELETE FROM items WHERE list = ?", list.id);
+      this.sql.exec("DELETE FROM inventories WHERE id = ?", list.id);
+      return { ok: true, what: "Removed the inventory " + list.name };
+    }
+    if (a.action === "itemAdd") {
+      if (!list) return { error: "That inventory is no longer there." };
+      if (one("SELECT COUNT(*) AS n FROM items WHERE list = ?", list.id).n >= 1000) return { error: "This inventory is full. Start another one." };
+      if (one("SELECT id FROM items WHERE list = ? AND name = ?", list.id, a.name)) return { error: `“${a.name}” is already in this inventory.` };
+      this.sql.exec("INSERT INTO items (id, list, name, have, created) VALUES (?, ?, ?, ?, ?)", a.id, list.id, a.name, a.have, Date.now());
+      return { ok: true, what: `Added ${a.name} to ${list.name}` };
+    }
+    if (!item) return { error: "That item is no longer in the inventory." };
+    if (a.action === "itemSave") {
+      if (one("SELECT id FROM items WHERE list = ? AND name = ? AND id != ?", item.list, a.name, item.id)) return { error: `“${a.name}” is already in this inventory.` };
+      this.sql.exec("UPDATE items SET name = ? WHERE id = ?", a.name, item.id);
+      if (on) this.sql.exec("UPDATE reorders SET item_name = ? WHERE id = ?", a.name, on.id);
+      return { ok: true, what: `Renamed ${item.name} to ${a.name} in ${item.list_name}` };
+    }
+    if (a.action === "itemRemove") {
+      if (on) return { error: "This item is still on the reorder list. Finish that first." };
+      this.sql.exec("DELETE FROM items WHERE id = ?", item.id);
+      return { ok: true, what: `Removed ${item.name} from ${item.list_name}` };
+    }
+    if (a.action === "count") { this.sql.exec("UPDATE items SET have = ? WHERE id = ?", a.have, item.id); return { ok: true }; }
+    if (a.action === "reorder") {
+      if (on && on.status === "ordered") return { error: "This item is already ordered." };
+      if (on) { this.sql.exec("UPDATE reorders SET qty = ?, note = ? WHERE id = ?", a.qty, a.note, on.id); return { ok: true }; }
+      this.sql.exec("INSERT INTO reorders (id, item, item_name, list_name, qty, note, status, by_name, created) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)",
+        a.id, item.id, item.name, item.list_name, a.qty, a.note, a.by, Date.now());
+      return { ok: true, what: `Put ${item.name} (${item.list_name}) on the reorder list` };
+    }
+    if (a.action === "unmark") {
+      if (on && on.status === "ordered") return { error: "This item is already ordered." };
+      if (!on) return { ok: true };
+      this.sql.exec("UPDATE reorders SET status = 'cancelled', ended_by = ?, ended = ? WHERE id = ?", a.by, Date.now(), on.id);
+      return { ok: true, what: `Took ${item.name} (${item.list_name}) off the reorder list` };
+    }
+    return { error: "unknown action" };
+  }
   async fetch(request) {
     const { op, ...a } = await request.json();
+    if (op === "inventory") {
+      const on = Object.fromEntries(this.reorders().map(r => [r.item, { status: r.status, qty: r.qty, note: r.note, by: r.by_name, created: r.created }]));
+      const items = this.sql.exec("SELECT id, list, name, have FROM items ORDER BY name").toArray();
+      return Response.json(this.sql.exec("SELECT id, name FROM inventories ORDER BY name").toArray()
+        .map(l => ({ ...l, items: items.filter(i => i.list === l.id).map(({ list, ...i }) => ({ ...i, order: on[i.id] || null })) })));
+    }
+    if (op === "stock") { const r = this.stock(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
+    if (op === "reorders") return Response.json({ now: this.reorders(), past: this.sql.exec("SELECT * FROM reorders WHERE status IN ('done', 'cancelled') ORDER BY ended DESC LIMIT 50").toArray() });
+    if (op === "reorderSet") { // each step only from the state before it, so two people cannot do it twice
+      const r = this.sql.exec("SELECT * FROM reorders WHERE id = ?", a.id).toArray()[0], from = { ordered: ["open"], back: ["ordered"], done: ["open", "ordered"], cancel: ["open", "ordered"] }[a.action];
+      if (!r || !from.includes(r.status)) return Response.json({ error: "Someone else just changed this one. The list is up to date again now." }, { status: 409 });
+      if (a.action === "ordered") this.sql.exec("UPDATE reorders SET status = 'ordered', ordered_by = ?, ordered = ? WHERE id = ?", a.by, Date.now(), r.id);
+      else if (a.action === "back") this.sql.exec("UPDATE reorders SET status = 'open', ordered_by = NULL, ordered = NULL WHERE id = ?", r.id);
+      else this.sql.exec("UPDATE reorders SET status = ?, ended_by = ?, ended = ? WHERE id = ?", a.action === "done" ? "done" : "cancelled", a.by, Date.now(), r.id);
+      return Response.json({ ok: true, name: `${r.item_name} (${r.list_name})` });
+    }
     if (op === "limit") return Response.json({ limited: this.limited(a.k, a.max, a.ms, a.peek) });
     if (op === "log") {
       this.sql.exec("INSERT INTO log (t, who, what) VALUES (?, ?, ?)", Date.now(), a.who, a.what);
@@ -219,6 +313,7 @@ export class JobStore {
         waiting: n("SELECT COUNT(*) AS n FROM jobs WHERE status = 'pending'"),
         live: n("SELECT COUNT(*) AS n FROM jobs WHERE status = 'approved' AND (until IS NULL OR until >= ?)", today()),
         reports: n("SELECT COUNT(*) AS n FROM reports WHERE created > ?", Date.now() - 7 * DAY),
+        reorder: this.reorders(),
         notEmailed: n("SELECT COUNT(*) AS n FROM reports WHERE emailed IS NULL")
       });
     }
@@ -252,7 +347,7 @@ export class JobStore {
       return Response.json({ ok: true, tasks });
     }
     if (op === "groupRemove") {
-      if (this.sql.exec("SELECT id FROM people WHERE grp = ?", a.id).toArray().length) return Response.json({ error: "Someone still has this position. Give them another one first." }, { status: 409 });
+      this.sql.exec("UPDATE people SET grp = NULL WHERE grp = ?", a.id); // they keep their login, but open only Settings until they get another position
       this.sql.exec("DELETE FROM groups WHERE id = ?", a.id);
       return Response.json({ ok: true });
     }
@@ -701,6 +796,32 @@ export default {
           return json({ emailed: !!r.emailed || await emailReport(env, r) });
         }
 
+        if (url.pathname === "/staff/inventory") {
+          if (!who.can("inventory")) return no();
+          if (request.method === "GET") return json({ lists: await (await store(env, { op: "inventory" })).json() });
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          const b = (await request.json().catch(() => null)) || {}, id = v => typeof v === "string" ? v : "";
+          if (["listAdd", "listSave", "listRemove", "itemSave", "itemRemove"].includes(b.action) && !who.manager) return json({ error: "Only the manager can do this." }, 403);
+          const name = clean(b.name, 80).replace(/\s+/g, " "), count = String(b.have ?? "").trim();
+          if (["listAdd", "listSave", "itemAdd", "itemSave"].includes(b.action) && !name) return json({ error: "Please type a name." }, 400);
+          if (["itemAdd", "count"].includes(b.action) && !/^\d{0,6}$/.test(count)) return json({ error: "The count must be a whole number, 0 or more." }, 400);
+          const r = await store(env, { op: "stock", action: b.action, list: id(b.list), item: id(b.item), name, have: count === "" ? null : Number(count), qty: clean(b.qty, 40), note: clean(b.note, 200), id: crypto.randomUUID(), by: who.name });
+          const { what, ...d } = await r.json();
+          if (what) await note(env, who.name, what);
+          return json(d, r.status);
+        }
+        if (url.pathname === "/staff/reorder") {
+          if (!who.can("reorder")) return no();
+          if (request.method === "GET") return json(await (await store(env, { op: "reorders" })).json());
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          const b = (await request.json().catch(() => null)) || {};
+          const said = { ordered: "Ordered ", back: "Marked as not ordered yet: ", done: "Marked as arrived: ", cancel: "Took off the reorder list: " };
+          if (typeof b.id !== "string" || !Object.hasOwn(said, b.action)) return json({ error: "unknown action" }, 400);
+          const r = await store(env, { op: "reorderSet", id: b.id, action: b.action, by: who.name }), d = await r.json();
+          if (r.ok) await note(env, who.name, said[b.action] + d.name);
+          return json(d, r.status);
+        }
+
         if (url.pathname === "/staff/log" || url.pathname === "/staff/logout-all") {
           if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
           if (url.pathname === "/staff/log" && request.method === "GET") return json(await (await store(env, { op: "logs" })).json());
@@ -728,7 +849,7 @@ export default {
           if (area === "groups") {
             const all = (await (await store(env, { op: "admin", since: "9" })).json()).groups, old = all.find(g => g.id === id);
             if (id && !old) return json({ error: "That position is no longer on the list." }, 404);
-            if (b.action === "remove" && old) return pass(await store(env, { op: "groupRemove", id }), "Removed the position " + old.name);
+            if (b.action === "remove" && old) return pass(await store(env, { op: "groupRemove", id }), "Deleted the position " + old.name);
             if (b.action === "taskAdd" && old) {
               const text = clean(b.text, 200).replace(/\s+/g, " ");
               if (!text) return json({ error: "Please type the assignment." }, 400);
