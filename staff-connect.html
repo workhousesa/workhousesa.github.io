@@ -224,6 +224,14 @@
         <form id="squareForm"><label class="field"><span>Production access token</span><input type="password" name="token" required maxlength="1000" autocomplete="off" spellcheck="false"></label><button class="act" type="submit">Connect Square</button></form>
       </details>
     </section>
+    <section class="card svc" id="brevo"><h2>Brevo <span class="state"></span></h2><p class="secp">Emails to guests, sent with “Send update” on the Bunks page. Brevo is another company than Brivo, the doors.</p><div class="found"></div>
+      <form id="fromForm" hidden><label class="field"><span>Send emails from</span><select name="sender" required></select></label><button class="act alt" type="submit">Use this address</button></form>
+      <div class="bar-btns" hidden style="margin-top:14px"><button class="act alt" type="button" data-do="brevoCheck">Check again</button><button class="act no" type="button" data-do="brevoRemove">Disconnect</button></div>
+      <details><summary>Connect Brevo</summary>
+        <ol><li>Log in at <a href="https://app.brevo.com" target="_blank" rel="noopener">app.brevo.com</a>. Under <b>Senders</b>, add the address the emails come from and confirm it.</li><li>Open <b>SMTP &amp; API</b>, make an API key and copy it.</li><li>Under <b>Security</b>, <b>Authorized IPs</b>, leave blocking turned off for API keys. Our service has no fixed internet address.</li></ol>
+        <form id="brevoForm"><label class="field"><span>API key</span><input type="password" name="key" required maxlength="1000" autocomplete="off" spellcheck="false"></label><button class="act" type="submit">Connect Brevo</button></form>
+      </details>
+    </section>
     <section class="card svc" id="brivo"><h2>Brivo Access <span class="state"></span></h2><p class="secp">The doors.</p><div class="found"></div>
       <div class="bar-btns" hidden><button class="act alt" type="button" data-do="brivoCheck">Check again</button><button class="act no" type="button" data-do="brivoRemove">Disconnect</button></div>
       <details><summary>Connect Brivo</summary>
@@ -243,19 +251,23 @@
 <script>
   const { $, esc, ago, call, fail } = Staff;
   const names = (list, none) => list.length ? '<ul>' + list.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="none">' + none + '</p>';
+  const NAMES = { square: 'Square', brivo: 'Brivo', brevo: 'Brevo' };
   const found = {
+    brevo: i => i.senders.length ? (i.sender ? '<p>Emails come from <b>' + esc(i.sender) + '</b>.</p>' : '<p class="msg err">Choose the address the emails come from.</p>') : '<p class="msg err">This Brevo account has no confirmed sending address yet. Add one in Brevo under Senders, then press Check again.</p>',
     square: i => '<b>Business locations</b>' + names(i.places.map(p => esc(p.name) + (p.active ? '' : ' (not active)')), 'None found.') + '<b>Square devices</b>' + (i.devices ? names(i.devices.map(esc), 'Square lists no devices. A small reader that works with a phone is not shown here.') : '<p class="none">Square did not let this token see the devices.</p>'),
     brivo: i => '<b>Doors (' + i.count + ')</b>' + names(i.doors.map(d => esc(d.name) + (d.site ? ' <span class="when">' + esc(d.site) + '</span>' : '')), 'No doors found.')
   };
   let was = null;
   function draw(d) {
-    for (const id of ['square', 'brivo']) {
+    for (const id of ['square', 'brivo', 'brevo']) {
       const s = d[id], box = $(id), tag = box.querySelector('.state');
       tag.textContent = !s.saved ? 'Not connected' : s.problem ? 'Problem' : 'Connected'; tag.className = 'state' + (!s.saved ? '' : s.problem ? ' bad' : ' on');
       box.querySelector('.found').innerHTML = !s.saved ? '' : (s.problem ? '<p class="msg err">' + esc(s.problem) + '</p>' : '') + (s.info ? found[id](s.info) : '') + '<p class="when">Checked ' + ago(s.checked) + '</p>';
-      box.querySelector('.bar-btns').hidden = !s.saved; box.querySelector('summary').textContent = (s.saved ? 'Use other keys for ' : 'Connect ') + (id === 'square' ? 'Square' : 'Brivo');
+      box.querySelector('.bar-btns').hidden = !s.saved; box.querySelector('summary').textContent = (s.saved ? 'Use other keys for ' : 'Connect ') + NAMES[id];
       if (!was) box.querySelector('details').open = !s.saved;
     }
+    const bv = d.brevo; $('fromForm').hidden = !(bv.saved && bv.info && bv.info.senders.length);
+    if (!$('fromForm').hidden) $('fromForm').elements.sender.innerHTML = '<option value="">Choose one</option>' + bv.info.senders.map(s => '<option value="' + esc(s.email) + '"' + (s.email === bv.info.sender ? ' selected' : '') + '>' + esc((s.name ? s.name + ', ' : '') + s.email) + '</option>').join('');
     const sq = d.square, on = sq.saved && sq.info; $('terms').hidden = !on;
     if (on) {
       $('termList').innerHTML = (sq.info.terminals || []).map(t => '<p>' + esc(t.name) + ' <button class="act no" type="button" data-term="' + esc(t.id) + '">Remove</button></p>').join('') || '<p class="none">None yet.</p>';
@@ -266,13 +278,15 @@
   }
   async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center', behavior: 'instant' }); } if (b) b.disabled = false; }
   $('squareForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { draw(await call('/staff/connect', { action: 'squareSave', token: f.elements.token.value })); f.reset(); $('square').querySelector('details').open = false; }); });
+  $('brevoForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { draw(await call('/staff/connect', { action: 'brevoSave', key: f.elements.key.value })); f.reset(); $('brevo').querySelector('details').open = false; }); });
+  $('fromForm').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => draw(await call('/staff/connect', { action: 'brevoSender', sender: e.target.elements.sender.value }))); });
   $('brivoForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target, F = f.elements; act(e.submitter, async () => {
     const d = await call('/staff/connect', { action: 'brivoStart', key: F.key.value, client: F.client.value, secret: F.secret.value });
     f.reset(); $('nextLink').href = d.url; $('next').hidden = false; $('nextLink').focus();
   }); });
   document.querySelector('main').addEventListener('click', e => {
     const b = e.target.closest('[data-do]'); if (!b) return; const action = b.dataset.do;
-    if (/Remove$/.test(action) && !confirm('Disconnect? The keys are deleted here. To stop them everywhere, also remove the application at ' + (action === 'squareRemove' ? 'Square' : 'Brivo') + '.')) return;
+    if (/Remove$/.test(action) && !confirm('Disconnect? The keys are deleted here. To stop them everywhere, also remove the application at ' + NAMES[action.replace('Remove', '')] + '.')) return;
     act(b, async () => draw(await call('/staff/connect', { action })));
   });
   let codeId = '';

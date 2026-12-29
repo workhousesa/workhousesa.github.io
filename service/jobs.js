@@ -26,9 +26,11 @@
 //   GET  /staff/connect                  manager only: are Square and Brivo connected, and what was found there (never the keys)
 //   POST /staff/connect {action}         squareSave {token} | squareCheck | squareRemove |
 //                                        squarePair {place, name} | squarePaired {id} | terminalRemove {id} |
-//                                        brivoStart {key, client, secret}: answers {url}, Brivo's own login page | brivoCheck | brivoRemove
+//                                        brivoStart {key, client, secret}: answers {url}, Brivo's own login page | brivoCheck | brivoRemove |
+//                                        brevoSave {key} | brevoSender {sender} | brevoCheck | brevoRemove
 //   GET  /staff/cameras                  manager only: the cameras;  POST {action: save {id?, name, place, url} | remove {id}}
 //   GET  /staff/bunks                    every bunk: free, taken (by whom) or out of use. The manager also gets the last 50 stays that ended
+//   POST /staff/bunks {action: update, id}   emails the person in this bunk their bunk number and paid day, through Brevo
 //   POST /staff/bunks {action}           manager only: add {place, from, to} | removeMany {place, from, to} |
 //                                        give {id, name, note} | save {id, name, note} | free {id} | out {id, note} | back {id} | remove {id}
 //   POST /staff/reports/<id> {action}    action: email (try the email again) | change {data, why, seen}, manager only
@@ -167,7 +169,7 @@ export class JobStore {
     this.sql.exec("CREATE TABLE IF NOT EXISTS bunks (id TEXT PRIMARY KEY, place TEXT NOT NULL COLLATE NOCASE, number INTEGER NOT NULL, state TEXT NOT NULL, name TEXT, note TEXT, since INTEGER, guest TEXT, UNIQUE (place, number))");
     // guests: the people who checked in. paid_until is the day their paid time ends; payments keep the name they had
     this.sql.exec(`CREATE TABLE IF NOT EXISTS guests (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, phone TEXT, email TEXT, id_type TEXT NOT NULL, id_number TEXT NOT NULL,
-      em_name TEXT, em_phone TEXT, notes TEXT, paid_until TEXT, created INTEGER NOT NULL, by_name TEXT NOT NULL, seen INTEGER NOT NULL)`);
+      em_name TEXT, em_phone TEXT, notes TEXT, paid_until TEXT, created INTEGER NOT NULL, by_name TEXT NOT NULL, seen INTEGER NOT NULL, mailed INTEGER, mailed_by TEXT)`);
     // status: waiting (the card terminal is asking) | paid | cancelled (nothing was charged)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, guest TEXT NOT NULL, name TEXT NOT NULL, plan TEXT NOT NULL, cents INTEGER NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL,
       until TEXT, device TEXT, checkout TEXT, receipt TEXT, problem TEXT, by_name TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER)`);
@@ -406,10 +408,11 @@ export class JobStore {
         free: this.sql.exec("SELECT id, place, number FROM bunks WHERE state = 'free' ORDER BY place, number").toArray()
       });
     }
+    if (op === "mailed") { this.sql.exec("UPDATE guests SET mailed = ?, mailed_by = ? WHERE id = ?", Date.now(), a.by, a.guest); return Response.json({ ok: true }); }
     if (op === "payment") return Response.json(this.sql.exec("SELECT * FROM payments WHERE id = ?", a.id).toArray()[0] || null);
     if (op === "paySent") { this.sql.exec("UPDATE payments SET checkout = ? WHERE id = ?", a.checkout, a.id); return Response.json({ ok: true }); }
     if (op === "paySettle") return Response.json({ ok: this.settle(a.id, a.status, a.receipt, a.problem) });
-    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until, g.email FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
+    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until, g.email, g.mailed, g.mailed_by FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
       ...(a.past && { past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
     if (op === "bunk") { const r = this.bunk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "inventory") {
@@ -737,7 +740,7 @@ function emailOf(v) {
   return !e ? "" : /^[^\s@<>,;?&"]+@[^\s@<>,;?&"]+\.[a-z]{2,}$/i.test(e) ? e : null;
 }
 
-// ---- other services: Square (card payments) and Brivo (doors). Their keys are scrambled with a key made from
+// ---- other services: Square (card payments), Brivo (doors) and Brevo (emails to guests). Their keys are scrambled with a key made from
 // STAFF_PASSWORD before they are stored, and are never sent to a page. After STAFF_PASSWORD changes they must be typed again.
 async function boxKey(env) {
   return crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", enc.encode("workhouse-links:" + env.STAFF_PASSWORD)), "AES-GCM", false, ["encrypt", "decrypt"]);
@@ -768,6 +771,27 @@ async function readSquare(env, token) {
   return { places: (l.data.locations || []).map(x => ({ id: x.id, name: clean(x.name, 80), active: x.status === "ACTIVE" })),
     devices: d.ok ? (d.data.devices || []).map(x => clean(x.attributes?.name || x.attributes?.model || "Square device", 80)) : null };
 }
+const brevo = (env, key, path, body) => ask("Brevo", (env.BREVO_API || "https://api.brevo.com") + path, { ...(body && { method: "POST", body: JSON.stringify(body) }), headers: { "api-key": key, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) } });
+function brevoNo(r) {
+  const said = clean(r.data.message, 200);
+  if (/ip address/i.test(said)) return "Brevo blocks our service because its internet address changes. In Brevo, open Security, then Authorized IPs, and turn off blocking for API keys.";
+  return r.status === 401 ? "Brevo did not accept this API key." : r.status >= 500 ? "Brevo could not answer just now. Please try again in a moment." : "Brevo said no: " + (said || "error " + r.status);
+}
+// the addresses this Brevo account may send from
+async function readBrevo(env, key) {
+  const r = await brevo(env, key, "/v3/senders");
+  if (!r.ok) throw new Error(brevoNo(r));
+  return { senders: (r.data.senders || []).filter(s => s.active && s.email).map(s => ({ email: clean(s.email, 120), name: clean(s.name, 80) })) };
+}
+// the update for someone in a bunk, in English and Spanish
+function updateMail(b) {
+  const day = lang => new Date(b.paid_until + "T12:00:00Z").toLocaleDateString(lang, { timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const bunk = b.number + (b.place ? ", " + b.place : ""), late = b.paid_until && b.paid_until < localDay();
+  const parts = [`Hello ${b.name},`, `Your bunk at The Work House is number ${bunk}.`, !b.paid_until ? "We do not have a payment for your stay yet. Please see the front desk." : late ? `Your paid time ended on ${day("en-US")}. Please see the front desk.` : `You are paid until ${day("en-US")}.`, "Questions? Call (210) 836-7736.",
+    `Hola ${b.name}:`, `Su litera en The Work House es la número ${bunk}.`, !b.paid_until ? "Todavía no tenemos un pago por su estancia. Por favor pase a la recepción." : late ? `Su tiempo pagado terminó el ${day("es-US")}. Por favor pase a la recepción.` : `Su estancia está pagada hasta el ${day("es-US")}.`, "¿Preguntas? Llame al (210) 836-7736."];
+  const safe = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return { subject: "The Work House: your bunk and paid day", textContent: parts.join("\n\n"), htmlContent: "<html><body>" + parts.map((p, i) => (i === 4 ? "<hr>" : "") + "<p>" + safe(p) + "</p>").join("") + "</body></html>" };
+}
 const brivoAuth = env => env.BRIVO_AUTH || "https://auth.brivo.com";
 async function brivoToken(env, k, form) {
   const r = await ask("Brivo", brivoAuth(env) + "/oauth/token", { method: "POST", body: new URLSearchParams(form),
@@ -785,7 +809,7 @@ async function readBrivo(env, k, access) {
 const link = async (env, id) => (await store(env, { op: "link", id })).json();
 async function linksFor(env) {
   const one = async id => { const l = await link(env, id); return l ? { saved: true, info: JSON.parse(l.info || "null"), problem: l.problem, checked: l.checked } : { saved: false }; };
-  return { square: await one("square"), brivo: await one("brivo") };
+  return { square: await one("square"), brivo: await one("brivo"), brevo: await one("brevo") };
 }
 // look again with the keys we have, and remember what went wrong if it did
 async function checkLink(env, id) {
@@ -796,6 +820,7 @@ async function checkLink(env, id) {
   try {
     if (!k) throw new Error(AGAIN);
     if (id === "square") info = { ...await readSquare(env, k.token), terminals: k.terminals || [] };
+    else if (id === "brevo") { info = await readBrevo(env, k.key); info.sender = info.senders.some(s => s.email === k.sender) ? k.sender : ""; }
     else {
       const t = await brivoToken(env, k, { grant_type: "refresh_token", refresh_token: k.refresh });
       if (t.refresh_token) keys = await lockUp(env, { ...k, refresh: t.refresh_token });
@@ -1128,6 +1153,23 @@ export default {
             await note(env, who.name, "Connected Square");
             return all();
           }
+          if (b.action === "brevoSave") {
+            const key = word(b.key);
+            if (!key) return json({ error: "Please paste the Brevo API key." }, 400);
+            let info; try { info = await readBrevo(env, key); } catch (e) { return json({ error: e.message }, 400); }
+            const sender = info.senders.length === 1 ? info.senders[0].email : "";
+            await store(env, { op: "linkSave", id: "brevo", keys: await lockUp(env, { key, sender }), info: JSON.stringify({ ...info, sender }) });
+            await note(env, who.name, "Connected Brevo");
+            return all();
+          }
+          if (b.action === "brevoSender") {
+            const l = await link(env, "brevo"), k = l && await unlock(env, l.keys), info = JSON.parse(l?.info || "{}");
+            if (!k) return json({ error: l ? AGAIN : "Connect Brevo first." }, 400);
+            if (!(info.senders || []).some(s => s.email === b.sender)) return json({ error: "Please choose one of the addresses." }, 400);
+            await store(env, { op: "linkSave", id: "brevo", keys: await lockUp(env, { ...k, sender: b.sender }), info: JSON.stringify({ ...info, sender: b.sender }), problem: l.problem });
+            await note(env, who.name, "Emails to guests now come from " + b.sender);
+            return all();
+          }
           if (["squarePair", "squarePaired", "terminalRemove"].includes(b.action)) { // signing in a Square Terminal with a code we ask for
             const l = await link(env, "square"), k = l && await unlock(env, l.keys);
             if (!k) return json({ error: l ? AGAIN : "Connect Square first." }, 400);
@@ -1153,10 +1195,10 @@ export default {
             await store(env, { op: "linkSave", id: "brivo-start", keys: await lockUp(env, k) });
             return json({ url: brivoAuth(env) + "/oauth/authorize?" + new URLSearchParams({ response_type: "code", client_id: k.client, redirect_uri: url.origin + "/brivo/callback", state: k.state }) });
           }
-          const m = /^(square|brivo)(Check|Remove)$/.exec(b.action || "");
+          const m = /^(square|brivo|brevo)(Check|Remove)$/.exec(b.action || "");
           if (!m) return json({ error: "unknown action" }, 400);
           if (m[2] === "Check") await checkLink(env, m[1]);
-          else { await store(env, { op: "linkRemove", id: m[1] }); await note(env, who.name, "Disconnected " + (m[1] === "square" ? "Square" : "Brivo")); }
+          else { await store(env, { op: "linkRemove", id: m[1] }); await note(env, who.name, "Disconnected " + { square: "Square", brivo: "Brivo", brevo: "Brevo" }[m[1]]); }
           return all();
         }
         if (url.pathname === "/staff/checkin") {
@@ -1239,8 +1281,23 @@ export default {
           if (!who.can("bunks")) return no();
           if (request.method === "GET") return json(await (await store(env, { op: "bunks", past: who.manager })).json());
           if (request.method !== "POST") return json({ error: "not found" }, 404);
+          const b = (await request.json().catch(() => null)) || {};
+          if (b.action === "update") {
+            const x = (await (await store(env, { op: "bunks" })).json()).bunks.find(x => x.id === b.id);
+            if (!x || x.state !== "taken") return json({ error: "Nobody has that bunk now." }, 404);
+            if (!x.email) return json({ error: `There is no email address for ${x.name}. It can be added on the Check-in page.` }, 400);
+            const l = await link(env, "brevo"), k = l && await unlock(env, l.keys), from = k && JSON.parse(l.info || "{}").senders?.find(s => s.email === k.sender);
+            if (!from) return json({ error: !l ? "Brevo is not connected yet. The manager can connect it on the Connections page." : !k ? AGAIN : "The manager must first choose the sending address on the Connections page." }, 400);
+            if (await limited("update:" + x.guest, 3, 3600000)) return json({ error: `${x.name} already got 3 updates in the last hour.` }, 429);
+            let r; try { r = await brevo(env, k.key, "/v3/smtp/email", { sender: { name: from.name || "The Work House", email: from.email }, to: [{ email: x.email, name: x.name }], ...updateMail(x) }); }
+            catch (e) { return json({ error: "Brevo did not answer, so we do not know if the email went out. Ask the person before you send it again." }, 502); }
+            if (!r.ok) return json({ error: brevoNo(r) }, 502);
+            await store(env, { op: "mailed", guest: x.guest, by: who.name });
+            await note(env, who.name, "Emailed an update to " + x.name);
+            return json({ ok: true });
+          }
           if (!who.manager) return json({ error: "Only the manager can change bunks." }, 403);
-          const b = (await request.json().catch(() => null)) || {}, name = personName(b.name), from = Number(b.from), to = Number(b.to);
+          const name = personName(b.name), from = Number(b.from), to = Number(b.to);
           if (["give", "save"].includes(b.action) && !name) return json({ error: "Please type the person's name." }, 400);
           if (["add", "removeMany"].includes(b.action)) {
             if (![from, to].every(n => Number.isInteger(n) && n >= 1 && n <= 99999) || to < from) return json({ error: "Please type a first and a last number, the lowest one first." }, 400);
