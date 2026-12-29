@@ -259,9 +259,10 @@
     L.username.value = me.username; C.name.value = me.name; C.email.value = me.email;
     C.phone.value = me.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
     C.name.readOnly = !me.manager;
+    if (me.square) { C.phone.readOnly = C.email.readOnly = true; $('contact').querySelector('[type=submit]').hidden = true; }
     L.password.minLength = me.manager ? 10 : 6;
     $('curBox').hidden = !me.manager; L.current.required = me.manager; // employees are already logged in, so they are not asked again
-    $('nameNote').textContent = me.manager ? 'Your name shows on reports and changes you make.' : 'Your name shows on your reports, so only the manager can change it.';
+    $('nameNote').textContent = me.square ? 'These come from Square. Change them in your Square account or ask the manager.' : me.manager ? 'Your name shows on reports and changes you make.' : 'Your name shows on your reports, so only the manager can change it.';
     $('own').textContent = 'You log in with your username. A new password needs at least ' + (me.manager ? 10 : 6) + ' characters.'
       + (me.manager ? ' The password in Cloudflare keeps working as your emergency key, with the name “manager”.' : '');
   }

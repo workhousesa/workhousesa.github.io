@@ -271,7 +271,7 @@
   function payBox(form) {
     form.querySelector('[data-pay]').innerHTML = '<fieldset class="plans"><legend>Charge for</legend>' + Object.entries(D.prices).map(([k, p]) => '<label><input type="radio" name="plan" value="' + k + '" required><span><b>' + p.name + '</b>' + money(p.cents) + '</span></label>').join('') + '<label><input type="radio" name="plan" value="other"><span><b>Other</b>amount</span></label></fieldset>'
       + '<div class="two" data-other hidden><label class="field"><span>Amount ($)</span><input type="number" name="amount" min="1" max="99999" step="0.01" inputmode="decimal"></label><label class="field"><span>Pays until</span><input type="date" name="until" min="' + D.today + '"></label></div>'
-      + '<label class="field"><span>How</span><select name="method" required><option value="">Choose one</option>' + D.terminals.map(t => '<option value="terminal:' + esc(t.id) + '">Card on the Square Terminal: ' + esc(t.name) + '</option>').join('') + '<option value="square">Already charged in the Square app</option><option value="cash">Cash, I have the money</option></select></label>'
+      + '<label class="field"><span>How</span><select name="method" required><option value="">Choose one</option>' + D.terminals.map(t => '<option value="terminal:' + esc(t.id) + '">Card on the Square Terminal: ' + esc(t.name) + '</option>').join('') + '' + D.places.map(p => '<option value="cash:' + esc(p.id) + '">Cash, I have the money' + (D.places.length > 1 ? ' (' + esc(p.name) + ')' : '') + '</option>').join('') + '<option value="square">Already taken in the Square app</option></select></label>'
       + '<label class="field" data-rec hidden><span>Square receipt number (optional)</span><input type="text" name="receipt" maxlength="60" autocomplete="off"></label>';
     payId = crypto.randomUUID(); payLook(form);
   }
@@ -287,7 +287,7 @@
   function drawList() {
     const row = (g, right) => '<a href="#' + esc(g.id) + '"><b>' + esc(g.name) + '</b>' + right + '</a>', box = (l, none) => l.length ? '<div class="names">' + l.join('') + '</div>' : '<p class="none">' + none + '</p>';
     $('nStay').textContent = D.staying.length;
-    $('stay').innerHTML = box(D.staying.map(g => row(g, '<span>' + esc(bunkName(g)) + '</span>' + (g.waiting ? '<span class="late">Card payment waiting</span>' : paid(g)))), $('q').value.trim() ? 'Nobody with that name or number.' : 'Nobody is checked in here yet.');
+    $('stay').innerHTML = box(D.staying.map(g => row(g, '<span>' + esc(bunkName(g)) + '</span>' + (g.waiting ? '<span class="late">Payment waiting</span>' : paid(g)))), $('q').value.trim() ? 'Nobody with that name or number.' : 'Nobody is checked in here yet.');
     $('left').innerHTML = box(D.left.map(g => row(g, '<span>' + esc(phone(g.phone)) + '</span>')), 'Nobody.');
   }
   function drawOne() {
@@ -298,9 +298,9 @@
       + fact('ID', esc(g.id_type) + ' <span id="idNo">' + esc(g.id_number) + '</span>') + fact('Emergency', esc([g.em_name, phone(g.em_phone)].filter(Boolean).join(', '))) + fact('Notes', esc(g.notes));
     const b = (a, t, c) => '<button class="act ' + c + '" type="button" data-do="' + a + '">' + t + '</button>';
     $('btns').innerHTML = b('edit', 'Change details', 'alt') + (Staff.manager ? b('showId', 'Show ID number', 'alt') : '') + (g.bunk ? b('move', 'Move to another bunk', 'alt') + b('leave', 'Check out', 'no') : Staff.manager ? b('forget', 'Delete these details', 'no') : '');
-    $('waiting').innerHTML = wait ? '<div class="msg wait" role="status"><p style="margin:0 0 10px">Waiting for the card: ' + money(wait.cents) + '. The amount is on the Square Terminal. This changes by itself when it is paid.</p><div class="bar-btns">' + b('payCheck', 'Check again', '') + b('payCancel', 'Cancel this payment', 'no') + '</div></div>' : '';
+    $('waiting').innerHTML = wait ? '<div class="msg wait" role="status"><p style="margin:0 0 10px">' + (wait.method === 'cash' ? 'Recording the cash in Square: ' : 'Waiting for the card: ') + money(wait.cents) + (wait.method === 'cash' ? '. This changes by itself as soon as Square answers.' : '. The amount is on the Square Terminal. This changes by itself when it is paid.') + '</p><div class="bar-btns">' + b('payCheck', 'Check again', '') + (wait.method === 'cash' ? '' : b('payCancel', 'Cancel this payment', 'no')) + '</div></div>' : '';
     $('payF').hidden = !g.bunk || !!wait; $('payNote').textContent = g.paid_until ? 'Counts on from ' + day(g.paid_until) + '.' : 'Counts from today.';
-    const how = { terminal: 'card on the Square Terminal', square: 'charged in the Square app', cash: 'cash' }, st = { paid: 'Paid', waiting: 'Waiting', cancelled: 'Not paid' };
+    const how = { terminal: 'card on the Square Terminal', square: 'taken in the Square app', cash: 'cash, recorded in Square' }, st = { paid: 'Paid', waiting: 'Waiting', cancelled: 'Not paid' };
     $('pays').innerHTML = g.payments.map(p => '<li><b>' + money(p.cents) + '</b> ' + esc(p.plan === 'other' ? 'other amount' : D.prices[p.plan].name) + ', ' + how[p.method] + '. <b' + (p.status === 'paid' ? '' : ' class="late"') + '>' + st[p.status] + '</b>' + (p.problem ? ' ' + esc(p.problem) : '') + '<br><span class="when">' + new Date(p.created).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ', ' + esc(p.by_name) + (p.receipt ? ', Square ' + esc(p.receipt) : '') + '</span></li>').join('') || '<li class="when">No payments yet.</li>';
   }
   const all = async () => { D = await call('/staff/checkin?q=' + encodeURIComponent($('q').value.trim())); };

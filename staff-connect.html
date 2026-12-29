@@ -213,12 +213,12 @@
     <div class="phead"><h1>Connections</h1></div>
     <p class="secp">Connect the services the Work House uses. Keys are stored scrambled and are never shown again, not even to you.</p>
     <p class="msg err" id="err" role="alert" hidden></p>
-    <section class="card svc" id="square"><h2>Square <span class="state"></span></h2><p class="secp">Card payments.</p><div class="found"></div>
+    <section class="card svc" id="square"><h2>Square <span class="state"></span></h2><p class="secp">Employees, their schedule, card payments and cash.</p><div class="found"></div>
       <div class="bar-btns" hidden><button class="act alt" type="button" data-do="squareCheck">Check again</button><button class="act no" type="button" data-do="squareRemove">Disconnect</button></div>
       <div id="terms" hidden style="margin-top:16px"><b>Square Terminals for check-in</b><div id="termList"></div>
         <form id="pairForm"><label class="field"><span>Name of the terminal</span><input type="text" name="name" required maxlength="60" autocomplete="off" value="Front desk"></label><label class="field"><span>Business location</span><select name="place" required></select></label><button class="act alt" type="submit">Get a sign-in code</button></form>
         <p class="msg ok" id="code" role="status" hidden>On the Square Terminal, sign out, choose to sign in with a device code, and type <b id="codeIs" style="font-size:1.4rem"></b><br><button class="act" type="button" id="paired" style="margin-top:10px">The terminal is signed in</button></p>
-        <p class="when">This works only with a Square Terminal, the one with its own screen. With a small reader, charge in the Square app and choose “Already charged in the Square app” at check-in.</p></div>
+        <p class="when">This works only with a Square Terminal, the one with its own screen. With a small reader, charge in the Square app and choose “Already taken in the Square app” at check-in.</p></div>
       <details><summary>Connect Square</summary>
         <ol><li>Open <a href="https://developer.squareup.com/apps" target="_blank" rel="noopener">developer.squareup.com/apps</a> and log in with your Square account.</li><li>Make an application, for example “Work House”, and open it.</li><li>Switch from Sandbox to <b>Production</b> and copy the <b>Access token</b>.</li></ol>
         <form id="squareForm"><label class="field"><span>Production access token</span><input type="password" name="token" required maxlength="1000" autocomplete="off" spellcheck="false"></label><button class="act" type="submit">Connect Square</button></form>

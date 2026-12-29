@@ -52,13 +52,13 @@
   // It comes from the service: the pages this person's position has. Only our own staff pages can be in it.
   const S = {
     en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', bunks: 'Bunks', checkin: 'Check-in', bunkadmin: 'Bunks', cameras: 'Cameras', connect: 'Connections', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu',
-          over: 'Overview', ajobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' },
+          schedule: 'Schedule', over: 'Overview', ajobs: 'Jobs', groups: 'Positions', pages: 'Pages', safe: 'Security' },
     es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', bunks: 'Literas', checkin: 'Registro', bunkadmin: 'Literas', cameras: 'Cámaras', connect: 'Conexiones', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal',
-          over: 'Resumen', ajobs: 'Trabajos', people: 'Empleados', groups: 'Puestos', pages: 'Páginas', safe: 'Seguridad' }
+          schedule: 'Horario', over: 'Resumen', ajobs: 'Trabajos', groups: 'Puestos', pages: 'Páginas', safe: 'Seguridad' }
   };
   // shorter names on phones and smaller windows, so the row fits next to Log out
   const SHORT = { en: { jobs: 'Jobs', incident: 'Incident', daily: 'Daily', reorder: 'Reorder' }, es: { incident: 'Incidente', daily: 'Diario', reorder: 'Pedidos' } };
-  const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['people', 'people'], ['groups', 'groups'], ['pages', 'pages'], ['safe', 'safe']]; // the parts of the Admin page
+  const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['groups', 'groups'], ['pages', 'pages'], ['safe', 'safe']]; // the parts of the Admin page
   function links() {
     let list = []; try { list = JSON.parse(kept('staffPages')) || []; } catch (e) {}
     const tab = location.hash.slice(5).split('/')[0], part = ADMIN.some(a => a[0] === tab) ? tab : 'over';
