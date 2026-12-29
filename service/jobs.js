@@ -409,7 +409,7 @@ export class JobStore {
     if (op === "payment") return Response.json(this.sql.exec("SELECT * FROM payments WHERE id = ?", a.id).toArray()[0] || null);
     if (op === "paySent") { this.sql.exec("UPDATE payments SET checkout = ? WHERE id = ?", a.checkout, a.id); return Response.json({ ok: true }); }
     if (op === "paySettle") return Response.json({ ok: this.settle(a.id, a.status, a.receipt, a.problem) });
-    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
+    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until, g.email FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
       ...(a.past && { past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
     if (op === "bunk") { const r = this.bunk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "inventory") {

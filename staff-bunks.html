@@ -179,6 +179,7 @@
   button.bk { cursor: pointer; } button.bk:hover { border-color: #005ea2; box-shadow: 0 2px 8px rgba(0,0,0,.12); } button.bk:focus-visible { outline: 4px solid #2491ff; }
   .staff h3 { margin: 18px 0 8px; font-size: 1.1rem; color: #162e51; }
   .nos { display: flex; flex-wrap: wrap; gap: 8px; } .nos b { min-width: 52px; text-align: center; font-size: 1.2rem; color: #14481c; background: #ecf3ec; border: 1px solid #00a91c; border-radius: 8px; padding: 7px 10px; }
+  .roster { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); } .roster th, .roster td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .roster th:first-child { width: 72px; } .roster th { white-space: nowrap; overflow-wrap: normal; }
   .field input { min-height: 50px; } .staff h2 .count { background: #162e51; }
 </style>
 <link rel="stylesheet" href="official.css">
@@ -218,6 +219,7 @@
     <p class="msg err" id="err" role="alert" hidden></p>
     <p class="secp" id="sum"></p>
     <h2>Available now <span class="count" id="nFree">0</span></h2><div id="free"></div>
+    <h2>Who is in which bunk <span class="count" id="nRoster">0</span></h2><div id="roster"></div>
     <h2>All bunks <span class="count" id="nAll">0</span></h2><div id="all"></div>
   </div>
 </main>
@@ -237,6 +239,8 @@
     $('err').hidden = true; $('nFree').textContent = free.length; $('nAll').textContent = list.length;
     $('sum').textContent = list.length ? n('taken') + ' taken, ' + n('out') + ' out of use. This page updates by itself every minute.' : '';
     $('free').innerHTML = byPlace(free).map(([p, l]) => head(p, list) + '<div class="nos">' + l.map(b => '<b>' + b.number + '</b>').join('') + '</div>').join('') || '<p class="none">' + (list.length ? 'No bunk is free right now.' : 'There are no bunks yet. The manager adds them.') + '</p>';
+    const taken = list.filter(b => b.state === 'taken'); $('nRoster').textContent = taken.length;
+    $('roster').innerHTML = byPlace(taken).map(([p, l]) => head(p, list) + '<table class="roster"><thead><tr><th>Bunk</th><th>Name</th><th>Email</th></tr></thead><tbody>' + l.map(b => '<tr><td><b>' + b.number + '</b></td><td>' + esc(b.name) + '</td><td>' + (b.email ? '<a href="mailto:' + esc(encodeURIComponent(b.email)) + '">' + esc(b.email) + '</a>' : '<span class="when">No email</span>') + '</td></tr>').join('') + '</tbody></table>').join('') || '<p class="none">Nobody has a bunk yet.</p>';
     $('all').innerHTML = byPlace(list).map(([p, l]) => head(p, list) + '<div class="bunks">' + l.map(b => '<div class="bk ' + b.state + '"><b>' + b.number + '</b>' + says(b) + '</div>').join('') + '</div>').join('');
   }
   const again = () => { if (Staff.ok && !document.hidden) load().catch(fail); };
