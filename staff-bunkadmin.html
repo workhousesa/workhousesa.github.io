@@ -251,7 +251,7 @@
   const { $, esc, ago, call, fail } = Staff;
   const byPlace = list => [...new Set(list.map(b => b.place))].map(p => [p, list.filter(b => b.place === p)]);
   const head = (p, list) => p ? '<h3>' + esc(p) + '</h3>' : list.some(b => b.place) ? '<h3>No room or house</h3>' : '';
-  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
+  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.guest ? '<span class="when">' + (b.paid_until ? 'Paid until ' + new Date(b.paid_until + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not paid') + '</span>' : '') + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
   let list = [], show = 'all', now = null;
   const NAMES = { all: 'All', free: 'Free', taken: 'Taken', out: 'Out of use' };
   function draw() {

@@ -18,8 +18,14 @@
 //                                        itemSave {item, name} | itemRemove {item}
 //   GET  /staff/reorder                  what must be reordered, what is ordered, and the last 50 that are finished
 //   POST /staff/reorder {id, action}     action: ordered | back (not ordered after all) | done (it arrived) | cancel (not needed)
+//   GET  /staff/checkin?q                who is staying, who left lately (or who fits q), free bunks, prices, Square Terminals
+//   GET  /staff/checkin?guest=<id>       one guest with payments. Of the ID number only the last 4, the manager can ask for all of it
+//   POST /staff/checkin {action}         checkIn {guest, details, bunk, pay} | save {guest, details} | pay {guest, pay} | payCheck {pay} |
+//                                        payCancel {pay} | move {guest, bunk} | leave {guest} | manager only: showId {guest} | forget {guest}
+//                                        pay is {id, plan, amount, until, method, device, receipt}; the page picks the ids, so sending twice counts once
 //   GET  /staff/connect                  manager only: are Square and Brivo connected, and what was found there (never the keys)
 //   POST /staff/connect {action}         squareSave {token} | squareCheck | squareRemove |
+//                                        squarePair {place, name} | squarePaired {id} | terminalRemove {id} |
 //                                        brivoStart {key, client, secret}: answers {url}, Brivo's own login page | brivoCheck | brivoRemove
 //   GET  /staff/cameras                  manager only: the cameras;  POST {action: save {id?, name, place, url} | remove {id}}
 //   GET  /staff/bunks                    every bunk: free, taken (by whom) or out of use. The manager also gets the last 50 stays that ended
@@ -72,10 +78,23 @@ const FORMS = {
     ["problems", "Problems or repairs needed", 2000], ["notes", "Notes for the next shift", 2000]] }
 };
 
+// What a stay costs, in cents. The same prices are on the home page and the policies page.
+const PRICES = { night: { name: "1 night", cents: 2000 }, week: { name: "1 week", cents: 10000 }, month: { name: "1 month", cents: 32900 } };
+const ID_TYPES = ["Driver license", "State ID", "Passport", "Military ID", "Consular ID", "Permanent resident card", "Other"];
+const dollars = cents => "$" + (cents / 100).toFixed(2);
+// the last paid day after this plan, counted on from the day already paid for
+function paidTo(from, plan) {
+  const d = new Date(from + "T00:00:00Z");
+  if (plan === "month") { const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }
+  else d.setUTCDate(d.getUTCDate() + (plan === "week" ? 7 : 1));
+  return d.toISOString().slice(0, 10);
+}
+
 // Every staff page there is. Menus and positions can only use these, never a loose link.
 const PAGES = [
   { key: "admin", file: "staff-admin.html", name: "Admin", manager: true },
   { key: "bunkadmin", file: "staff-bunkadmin.html", name: "Bunks", manager: true },
+  { key: "checkin", file: "staff-checkin.html", name: "Check-in", about: "Check people in and out, take their ID details, give them a bunk and take payments" },
   { key: "cameras", file: "staff-cameras.html", name: "Cameras", manager: true },
   { key: "connect", file: "staff-connect.html", name: "Connections", manager: true },
   { key: "bunks", file: "staff-bunks.html", name: "Bunks", about: "See every bunk, which numbers are free and who has the others. They cannot change a bunk" },
@@ -145,7 +164,14 @@ export class JobStore {
     this.sql.exec("CREATE TABLE IF NOT EXISTS cameras (id TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT NOT NULL, url TEXT NOT NULL, created INTEGER NOT NULL)");
     // bunks: state is free | taken | out (out of use). place is the room or house, "" when there is only one.
     // stays keeps who had which bunk and when, also after the bunk is deleted
-    this.sql.exec("CREATE TABLE IF NOT EXISTS bunks (id TEXT PRIMARY KEY, place TEXT NOT NULL COLLATE NOCASE, number INTEGER NOT NULL, state TEXT NOT NULL, name TEXT, note TEXT, since INTEGER, UNIQUE (place, number))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS bunks (id TEXT PRIMARY KEY, place TEXT NOT NULL COLLATE NOCASE, number INTEGER NOT NULL, state TEXT NOT NULL, name TEXT, note TEXT, since INTEGER, guest TEXT, UNIQUE (place, number))");
+    // guests: the people who checked in. paid_until is the day their paid time ends; payments keep the name they had
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS guests (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, phone TEXT, email TEXT, id_type TEXT NOT NULL, id_number TEXT NOT NULL,
+      em_name TEXT, em_phone TEXT, notes TEXT, paid_until TEXT, created INTEGER NOT NULL, by_name TEXT NOT NULL, seen INTEGER NOT NULL)`);
+    // status: waiting (the card terminal is asking) | paid | cancelled (nothing was charged)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, guest TEXT NOT NULL, name TEXT NOT NULL, plan TEXT NOT NULL, cents INTEGER NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL,
+      until TEXT, device TEXT, checkout TEXT, receipt TEXT, problem TEXT, by_name TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER)`);
+    this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_waiting ON payments (guest) WHERE status = 'waiting'");
     this.sql.exec("CREATE TABLE IF NOT EXISTS stays (id TEXT PRIMARY KEY, bunk TEXT NOT NULL, place TEXT NOT NULL, number INTEGER NOT NULL, name TEXT NOT NULL, started INTEGER NOT NULL, by_name TEXT NOT NULL, ended INTEGER, ended_by TEXT)");
     this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_reorder ON reorders (item) WHERE status IN ('open', 'ordered')");
   }
@@ -199,19 +225,91 @@ export class JobStore {
     }
     const now = Date.now();
     if (a.action === "give") {
-      this.sql.exec("UPDATE bunks SET state = 'taken', name = ?, note = ?, since = ? WHERE id = ?", a.name, a.note, now, b.id);
+      this.sql.exec("UPDATE bunks SET state = 'taken', name = ?, note = ?, since = ?, guest = ? WHERE id = ?", a.name, a.note, now, a.guest || null, b.id);
       this.sql.exec("INSERT INTO stays (id, bunk, place, number, name, started, by_name) VALUES (?, ?, ?, ?, ?, ?, ?)", crypto.randomUUID(), b.id, b.place, b.number, a.name, now, a.by);
       return { ok: true, what: `Gave ${label(b)} to ${a.name}` };
     }
     if (a.action === "save") {
       this.sql.exec("UPDATE bunks SET name = ?, note = ? WHERE id = ?", a.name, a.note, b.id);
+      if (b.guest) this.sql.exec("UPDATE guests SET name = ? WHERE id = ?", a.name, b.guest);
       this.sql.exec("UPDATE stays SET name = ? WHERE bunk = ? AND ended IS NULL", a.name, b.id);
       return { ok: true, what: `Changed ${label(b)}: ${a.name}` };
     }
     if (a.action === "remove") { this.sql.exec("DELETE FROM bunks WHERE id = ?", b.id); return { ok: true, what: "Deleted " + label(b) }; }
+    if (a.action === "free" && b.guest && one("SELECT id FROM payments WHERE guest = ? AND status = 'waiting'", b.guest)) return { error: "A card payment is still waiting. Finish or cancel it on the Check-in page first." };
     if (a.action === "free") this.sql.exec("UPDATE stays SET ended = ?, ended_by = ? WHERE bunk = ? AND ended IS NULL", now, a.by, b.id);
-    this.sql.exec("UPDATE bunks SET state = ?, name = NULL, note = ?, since = ? WHERE id = ?", a.action === "out" ? "out" : "free", a.action === "out" ? a.note : null, a.action === "out" ? now : null, b.id);
+    this.sql.exec("UPDATE bunks SET state = ?, name = NULL, guest = NULL, note = ?, since = ? WHERE id = ?", a.action === "out" ? "out" : "free", a.action === "out" ? a.note : null, a.action === "out" ? now : null, b.id);
     return { ok: true, what: a.action === "free" ? `Made ${label(b)} free, it was ${b.name}'s` : a.action === "out" ? `Took ${label(b)} out of use` : `Put ${label(b)} back in use` };
+  }
+  // check-in. guest() is everything about one person, with the bunk they have now
+  guest(id) {
+    const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0], g = one("SELECT * FROM guests WHERE id = ?", id);
+    if (!g) return null;
+    return { ...g, bunk: one("SELECT id, place, number, since FROM bunks WHERE guest = ?", id) || null, payments: this.sql.exec("SELECT * FROM payments WHERE guest = ? ORDER BY created DESC", id).toArray() };
+  }
+  addPayment(g, p, by) {
+    const now = Date.now(), old = this.sql.exec("SELECT guest FROM payments WHERE id = ?", p.id).toArray()[0];
+    if (old) return old.guest === g.id ? "" : "Please try again.";
+    if (this.sql.exec("SELECT id FROM payments WHERE guest = ? AND status = 'waiting'", g.id).toArray().length) return "A card payment is still waiting. Finish or cancel that one first.";
+    this.sql.exec("INSERT INTO payments (id, guest, name, plan, cents, method, status, until, device, receipt, by_name, created) VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?)",
+      p.id, g.id, g.name, p.plan, p.cents, p.method, p.until, p.device, p.receipt, by, now);
+    if (p.method !== "terminal") this.settle(p.id, "paid");
+    return "";
+  }
+  // paid or cancelled, once: only a payment that is still waiting moves the paid day
+  settle(id, status, receipt, problem) {
+    const p = this.sql.exec("SELECT * FROM payments WHERE id = ? AND status = 'waiting'", id).toArray()[0];
+    if (!p) return false;
+    this.sql.exec("UPDATE payments SET status = ?, done = ?, receipt = COALESCE(?, receipt), problem = ? WHERE id = ?", status, Date.now(), receipt || null, problem || null, id);
+    if (status === "paid") {
+      const g = this.sql.exec("SELECT paid_until FROM guests WHERE id = ?", p.guest).toArray()[0];
+      if (g) this.sql.exec("UPDATE guests SET paid_until = ? WHERE id = ?", p.plan === "other" ? p.until : paidTo(g.paid_until || localDay(), p.plan), p.guest);
+    }
+    return true;
+  }
+  desk(a) {
+    const g = a.guest ? this.guest(a.guest) : null, d = a.details, gone = { error: "That person is no longer on the list." };
+    const write = (id, x) => this.sql.exec("UPDATE guests SET name = ?, phone = ?, email = ?, id_type = ?, id_number = COALESCE(?, id_number), em_name = ?, em_phone = ?, notes = ?, seen = ? WHERE id = ?",
+      x.name, x.phone, x.email, x.id_type, x.id_number || null, x.em_name, x.em_phone, x.notes, Date.now(), id);
+    if (a.action === "checkIn") {
+      if (g && g.bunk) { // the same form sent twice, or two people checking in the same person
+        if (g.payments.some(p => p.id === a.pay.id)) return { ok: true, again: true };
+        return { error: `${g.name} already has bunk ${g.bunk.number}.` };
+      }
+      if (!g && !d.id_number) return { error: "Please type the ID number." };
+      const r = this.bunk({ action: "give", id: a.bunk, name: d.name, note: "", by: a.by, guest: a.guest });
+      if (r.error) return r.error.startsWith("This bunk") || r.error.startsWith("Bunk ") ? { error: "That bunk was just taken. Please choose another one.", bunk: true } : r;
+      if (g) { write(g.id, d); this.sql.exec("UPDATE guests SET paid_until = NULL WHERE id = ?", g.id); }
+      else this.sql.exec("INSERT INTO guests (id, name, phone, email, id_type, id_number, em_name, em_phone, notes, created, by_name, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        a.guest, d.name, d.phone, d.email, d.id_type, d.id_number, d.em_name, d.em_phone, d.notes, Date.now(), a.by, Date.now());
+      const bad = this.addPayment({ id: a.guest, name: d.name }, a.pay, a.by);
+      return bad ? { error: bad } : { ok: true, what: r.what };
+    }
+    if (!g) return gone;
+    if (a.action === "save") {
+      if (g.bunk && d.name !== g.name) { const r = this.bunk({ action: "save", id: g.bunk.id, name: d.name, note: this.sql.exec("SELECT note FROM bunks WHERE id = ?", g.bunk.id).one().note }); if (r.error) return r; }
+      write(g.id, d);
+      if (a.paid_until !== undefined && a.paid_until !== (g.paid_until || "")) { this.sql.exec("UPDATE guests SET paid_until = ? WHERE id = ?", a.paid_until || null, g.id); return { ok: true, what: `Changed the paid day of ${d.name} from ${g.paid_until || "none"} to ${a.paid_until || "none"}` }; }
+      return { ok: true, what: "Changed the details of " + d.name };
+    }
+    if (a.action === "forget") {
+      if (g.bunk) return { error: "Check this person out first." };
+      this.sql.exec("DELETE FROM guests WHERE id = ?", g.id);
+      return { ok: true, what: "Deleted the details of " + g.name };
+    }
+    if (!g.bunk) return { error: `${g.name} is not checked in.` };
+    if (a.action === "pay") { const bad = this.addPayment(g, a.pay, a.by); return bad ? { error: bad } : { ok: true, again: g.payments.some(p => p.id === a.pay.id) }; }
+    if (a.action === "leave") return this.bunk({ action: "free", id: g.bunk.id, by: a.by });
+    if (a.action === "move") {
+      const to = this.sql.exec("SELECT * FROM bunks WHERE id = ? AND state = 'free'", a.bunk).toArray()[0];
+      if (!to) return { error: "That bunk was just taken. Please choose another one." };
+      const now = Date.now(), old = this.sql.exec("SELECT note FROM bunks WHERE id = ?", g.bunk.id).one();
+      this.sql.exec("UPDATE stays SET ended = ?, ended_by = ? WHERE bunk = ? AND ended IS NULL", now, a.by, g.bunk.id);
+      this.sql.exec("UPDATE bunks SET state = 'free', name = NULL, note = NULL, since = NULL, guest = NULL WHERE id = ?", g.bunk.id);
+      this.bunk({ action: "give", id: to.id, name: g.name, note: old.note, by: a.by, guest: g.id });
+      return { ok: true, what: `Moved ${g.name} from bunk ${g.bunk.number} to bunk ${to.number}` };
+    }
+    return { error: "unknown action" };
   }
   // what is on the reorder list now, with how many are left
   reorders() {
@@ -297,7 +395,21 @@ export class JobStore {
       return Response.json({ ok: true });
     }
     if (op === "cameraRemove") { this.sql.exec("DELETE FROM cameras WHERE id = ?", a.id); return Response.json({ ok: true }); }
-    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT * FROM bunks ORDER BY place, number").toArray(),
+    if (op === "desk") { const r = this.desk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
+    if (op === "deskOne") return Response.json(this.guest(a.guest));
+    if (op === "deskAll") {
+      const cols = "g.id, g.name, g.phone, g.paid_until, g.seen, b.number, b.place", like = "(instr(lower(g.name), lower(?)) > 0 OR (? != '' AND instr(g.phone, ?) > 0))", digits = a.q.replace(/\D/g, "");
+      const fits = a.q ? [a.q, digits, digits] : [];
+      return Response.json({
+        staying: this.sql.exec(`SELECT ${cols}, (SELECT COUNT(*) FROM payments p WHERE p.guest = g.id AND p.status = 'waiting') AS waiting FROM guests g JOIN bunks b ON b.guest = g.id ${a.q ? "WHERE " + like : ""} ORDER BY g.name`, ...fits).toArray(),
+        left: this.sql.exec(`SELECT ${cols} FROM guests g LEFT JOIN bunks b ON b.guest = g.id WHERE b.id IS NULL ${a.q ? "AND " + like : ""} ORDER BY g.seen DESC LIMIT 50`, ...fits).toArray(),
+        free: this.sql.exec("SELECT id, place, number FROM bunks WHERE state = 'free' ORDER BY place, number").toArray()
+      });
+    }
+    if (op === "payment") return Response.json(this.sql.exec("SELECT * FROM payments WHERE id = ?", a.id).toArray()[0] || null);
+    if (op === "paySent") { this.sql.exec("UPDATE payments SET checkout = ? WHERE id = ?", a.checkout, a.id); return Response.json({ ok: true }); }
+    if (op === "paySettle") return Response.json({ ok: this.settle(a.id, a.status, a.receipt, a.problem) });
+    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
       ...(a.past && { past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
     if (op === "bunk") { const r = this.bunk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "inventory") {
@@ -644,13 +756,16 @@ async function ask(name, url, init) {
   try { r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10000) }); } catch (e) { throw new Error(name + " did not answer. Please try again in a moment."); }
   return { status: r.status, ok: r.ok, data: await r.json().catch(() => ({})) };
 }
+const square = (env, token, path, body) => ask("Square", (env.SQUARE_API || "https://connect.squareup.com") + path, { ...(body && { method: "POST", body: JSON.stringify(body) }),
+  headers: { Authorization: "Bearer " + token, "Square-Version": "2026-12-16", ...(body && { "Content-Type": "application/json" }) } });
+const squareSaid = r => clean(r.data.errors?.[0]?.detail, 200) || "Square answered with error " + r.status + ".";
 // what this Square token can see: the business locations and the Square Terminals
 async function readSquare(env, token) {
-  const get = path => ask("Square", (env.SQUARE_API || "https://connect.squareup.com") + path, { headers: { Authorization: "Bearer " + token, "Square-Version": "2026-12-16" } });
+  const get = path => square(env, token, path);
   const [l, d] = await Promise.all([get("/v2/locations"), get("/v2/devices").catch(() => ({ ok: false }))]);
   if (l.status === 401 || l.status === 403) throw new Error("Square did not accept this access token. Copy the Production access token, not the Sandbox one.");
   if (!l.ok) throw new Error("Square could not check the token just now. Please try again in a moment.");
-  return { places: (l.data.locations || []).map(x => ({ name: clean(x.name, 80), active: x.status === "ACTIVE" })),
+  return { places: (l.data.locations || []).map(x => ({ id: x.id, name: clean(x.name, 80), active: x.status === "ACTIVE" })),
     devices: d.ok ? (d.data.devices || []).map(x => clean(x.attributes?.name || x.attributes?.model || "Square device", 80)) : null };
 }
 const brivoAuth = env => env.BRIVO_AUTH || "https://auth.brivo.com";
@@ -680,7 +795,7 @@ async function checkLink(env, id) {
   let keys = l.keys, info = null, problem = "";
   try {
     if (!k) throw new Error(AGAIN);
-    if (id === "square") info = await readSquare(env, k.token);
+    if (id === "square") info = { ...await readSquare(env, k.token), terminals: k.terminals || [] };
     else {
       const t = await brivoToken(env, k, { grant_type: "refresh_token", refresh_token: k.refresh });
       if (t.refresh_token) keys = await lockUp(env, { ...k, refresh: t.refresh_token });
@@ -689,6 +804,35 @@ async function checkLink(env, id) {
   } catch (e) { problem = e.message; }
   await store(env, { op: "linkSave", id, keys, info: info && JSON.stringify(info), problem });
 }
+// Card payments on a Square Terminal. The payment's own id goes along, so asking Square twice never charges twice.
+// Square says when it is paid; until then the payment stays "waiting", also when Square or the internet is down.
+async function runPayment(env, id, cancel) {
+  const p = await (await store(env, { op: "payment", id })).json();
+  if (!p || p.status !== "waiting") return p;
+  const l = await link(env, "square"), k = l && await unlock(env, l.keys);
+  if (!k) throw new Error(l ? AGAIN : "Square is not connected. The manager can connect it on the Connections page.");
+  let r = p.checkout ? await square(env, k.token, "/v2/terminals/checkouts/" + encodeURIComponent(p.checkout))
+    : await square(env, k.token, "/v2/terminals/checkouts", { idempotency_key: p.id, checkout: { amount_money: { amount: p.cents, currency: "USD" }, reference_id: p.id, note: "The Work House, " + (PRICES[p.plan]?.name || "stay"), device_options: { device_id: p.device } } });
+  if (!r.ok) {
+    // a clear no to a new request means nothing was charged; anything else stays waiting and can be asked again
+    if (!p.checkout && r.status >= 400 && r.status < 500 && r.status !== 429 && r.status !== 408) await store(env, { op: "paySettle", id, status: "cancelled", problem: squareSaid(r) });
+    else throw new Error("Square did not answer clearly: " + squareSaid(r) + " Look at the terminal, then press Check again.");
+    return (await store(env, { op: "payment", id })).json();
+  }
+  if (!p.checkout) await store(env, { op: "paySent", id, checkout: r.data.checkout.id });
+  if (cancel && ["PENDING", "IN_PROGRESS"].includes(r.data.checkout.status)) {
+    const c = await square(env, k.token, "/v2/terminals/checkouts/" + encodeURIComponent(r.data.checkout.id) + "/cancel", {});
+    if (!c.ok) throw new Error("Square could not cancel it: " + squareSaid(c) + " Look at the terminal.");
+    r = c;
+  }
+  const c = r.data.checkout;
+  if (c.status === "COMPLETED") {
+    if (c.amount_money?.amount !== p.cents) throw new Error("Square reports a different amount. Please look at it in Square before you go on.");
+    if ((await (await store(env, { op: "paySettle", id, status: "paid", receipt: (c.payment_ids || []).join(", ") })).json()).ok) await note(env, p.by_name, `${p.name} paid ${dollars(p.cents)} by card on the Square Terminal`);
+  } else if (c.status === "CANCELED") await store(env, { op: "paySettle", id, status: "cancelled", problem: { BUYER_CANCELED: "Cancelled on the terminal.", SELLER_CANCELED: "Cancelled.", TIMED_OUT: "Nobody paid in time, or the terminal is off." }[c.cancel_reason] || "Not paid." });
+  return (await store(env, { op: "payment", id })).json();
+}
+
 // Brivo sends the manager back with a code. The state was made by us minutes ago for this one login and works once
 async function brivoBack(env, url, back) {
   const l = await (await store(env, { op: "linkTake", id: "brivo-start" })).json(), k = l && await unlock(env, l.keys), state = url.searchParams.get("state") || "", code = url.searchParams.get("code");
@@ -984,6 +1128,24 @@ export default {
             await note(env, who.name, "Connected Square");
             return all();
           }
+          if (["squarePair", "squarePaired", "terminalRemove"].includes(b.action)) { // signing in a Square Terminal with a code we ask for
+            const l = await link(env, "square"), k = l && await unlock(env, l.keys);
+            if (!k) return json({ error: l ? AGAIN : "Connect Square first." }, 400);
+            const keep = async terminals => store(env, { op: "linkSave", id: "square", keys: await lockUp(env, { ...k, terminals }), info: JSON.stringify({ ...JSON.parse(l.info), terminals }) });
+            if (b.action === "terminalRemove") { await keep((k.terminals || []).filter(t => t.id !== b.id)); return all(); }
+            let r;
+            try {
+              r = b.action === "squarePair" ? await square(env, k.token, "/v2/devices/codes", { idempotency_key: crypto.randomUUID(), device_code: { name: personName(b.name) || "Front desk", product_type: "TERMINAL_API", location_id: clean(b.place, 60) } })
+                : await square(env, k.token, "/v2/devices/codes/" + encodeURIComponent(clean(b.id, 60)));
+            } catch (e) { return json({ error: e.message }, 502); }
+            const c = r.data.device_code;
+            if (!r.ok || !c) return json({ error: squareSaid(r) }, 400);
+            if (b.action === "squarePair") return json({ id: c.id, code: c.code });
+            if (c.status !== "PAIRED" || !c.device_id) return json({ error: c.status === "EXPIRED" ? "This code is too old. Ask for a new one." : "The terminal has not signed in with this code yet." }, 409);
+            await keep([...(k.terminals || []).filter(t => t.id !== c.device_id), { id: c.device_id, name: clean(c.name, 60) }]);
+            await note(env, who.name, "Added a Square Terminal");
+            return all();
+          }
           if (b.action === "brivoStart") {
             const k = { key: word(b.key), client: word(b.client), secret: word(b.secret) };
             if (!k.key || !k.client || !k.secret) return json({ error: "Please paste all three Brivo keys." }, 400);
@@ -996,6 +1158,67 @@ export default {
           if (m[2] === "Check") await checkLink(env, m[1]);
           else { await store(env, { op: "linkRemove", id: m[1] }); await note(env, who.name, "Disconnected " + (m[1] === "square" ? "Square" : "Brivo")); }
           return all();
+        }
+        if (url.pathname === "/staff/checkin") {
+          if (!who.can("checkin")) return no();
+          const uuid = v => /^[0-9a-f-]{36}$/.test(v || "") ? v : "";
+          const one = async id => { // the ID number stays here, except its last 4
+            const g = await (await store(env, { op: "deskOne", guest: id })).json();
+            return g && { ...g, id_number: "…" + g.id_number.slice(-4), payments: g.payments.map(({ device, checkout, ...p }) => p) };
+          };
+          if (request.method === "GET") {
+            const id = url.searchParams.get("guest");
+            if (id) { const g = await one(uuid(id)); return g ? json(g) : json({ error: "That person is no longer on the list." }, 404); }
+            const d = await (await store(env, { op: "deskAll", q: clean(url.searchParams.get("q"), 60) })).json(), sq = await link(env, "square");
+            return json({ ...d, prices: PRICES, idTypes: ID_TYPES, today: localDay(), terminals: JSON.parse(sq?.info || "{}").terminals || [] });
+          }
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          const b = (await request.json().catch(() => null)) || {}, guest = uuid(b.guest), ask = { op: "desk", action: b.action, guest, bunk: uuid(b.bunk), by: who.name };
+          if (["payCheck", "payCancel"].includes(b.action)) {
+            let p; try { p = await runPayment(env, uuid(b.pay), b.action === "payCancel"); } catch (e) { return json({ error: e.message }, 502); }
+            return p ? json(await one(p.guest)) : json({ error: "That payment is not there." }, 404);
+          }
+          if (!guest || !["checkIn", "save", "pay", "move", "leave", "showId", "forget"].includes(b.action)) return json({ error: "unknown action" }, 400);
+          if (["showId", "forget"].includes(b.action) && !who.manager) return json({ error: "Only the manager can do this." }, 403);
+          if (b.action === "showId") {
+            const g = await (await store(env, { op: "deskOne", guest })).json();
+            if (!g) return json({ error: "That person is no longer on the list." }, 404);
+            await note(env, who.name, "Looked at the ID number of " + g.name);
+            return json({ id_number: g.id_number });
+          }
+          if (["checkIn", "save"].includes(b.action)) {
+            const t = b.details || {}, d = { name: personName(t.name), phone: phoneOf(t.phone), email: emailOf(t.email), id_type: ID_TYPES.includes(t.id_type) ? t.id_type : "", id_number: clean(t.id_number, 40).toUpperCase(), em_name: personName(t.em_name), em_phone: phoneOf(t.em_phone), notes: clean(t.notes, 1000) };
+            if (!d.name) return json({ error: "Please type the full name." }, 400);
+            if (d.phone === null) return json({ error: "Please check the phone number. It needs 10 digits." }, 400);
+            if (d.email === null) return json({ error: "Please check the email address." }, 400);
+            if (!d.id_type) return json({ error: "Please choose the kind of ID." }, 400);
+            if (d.id_number && !/^[A-Z0-9][A-Z0-9 .\/-]{2,39}$/.test(d.id_number)) return json({ error: "Please check the ID number." }, 400);
+            if (d.em_phone === null) return json({ error: "Please check the phone number of the emergency contact. It needs 10 digits." }, 400);
+            ask.details = d;
+            if (b.action === "save" && who.manager && typeof b.paid_until === "string") {
+              if (b.paid_until && !dayOf(b.paid_until)) return json({ error: "Please check the paid day." }, 400);
+              ask.paid_until = b.paid_until;
+            }
+          }
+          if (["checkIn", "pay"].includes(b.action)) {
+            const t = b.pay || {}, plan = t.plan === "other" || Object.hasOwn(PRICES, t.plan || "") ? t.plan : "", typed = String(t.amount ?? "").trim();
+            if (!plan) return json({ error: "Please choose what to charge for." }, 400);
+            if (!uuid(t.id) || !["terminal", "square", "cash"].includes(t.method)) return json({ error: "Please choose how the person pays." }, 400);
+            const cents = plan === "other" ? (/^\d{1,5}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : 0) : PRICES[plan].cents;
+            if (cents < 100) return json({ error: "Please type the amount in dollars, at least 1." }, 400);
+            if (plan === "other" && !(dayOf(t.until) >= localDay())) return json({ error: "Please choose the day this pays until." }, 400);
+            if (t.method === "terminal" && !(JSON.parse((await link(env, "square"))?.info || "{}").terminals || []).some(x => x.id === t.device)) return json({ error: "Please choose a Square Terminal." }, 400);
+            ask.pay = { id: t.id, plan, cents, method: t.method, until: plan === "other" ? t.until : null, device: t.method === "terminal" ? t.device : null, receipt: t.method === "square" ? clean(t.receipt, 60) || null : null };
+          }
+          const r = await store(env, ask), { what, ...d } = await r.json();
+          if (!r.ok) return json(d, r.status);
+          if (what) await note(env, who.name, what);
+          if (b.action === "forget") return json(d);
+          let problem = "";
+          if (ask.pay?.method === "terminal") try { await runPayment(env, ask.pay.id); } catch (e) { problem = e.message; }
+          const g = await one(guest);
+          if (ask.pay && ask.pay.method !== "terminal" && !d.again) await note(env, who.name, `Took ${dollars(ask.pay.cents)} from ${g.name}, ${ask.pay.method === "cash" ? "cash" : "charged in the Square app"}`);
+          return json({ ...g, problem });
         }
         if (url.pathname === "/staff/cameras") {
           if (!who.manager) return json({ error: "Only the manager can do this." }, 403);

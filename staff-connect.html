@@ -174,6 +174,7 @@
   .field input { min-height: 50px; }
   .svc { margin-bottom: 18px; } .svc h2 { margin: 0 0 6px !important; } .state { font-weight: 700; font-size: .85rem; padding: 3px 10px; border-radius: 999px; background: #f0f0f0; } .state.on { background: #ecf3ec; color: #14481c; } .state.bad { background: #f4e3db; color: #8b0a03; }
   .svc ul { margin: 6px 0 14px; padding-left: 22px; } .svc ol { padding-left: 22px; margin: 0 0 16px; } .svc li { margin: 4px 0; } .svc .none { margin-bottom: 14px; } .svc .msg { margin-top: 10px; }
+  .svc select { width: 100%; font: inherit; font-size: 16px; min-height: 50px; padding: 12px; border: 1px solid #565c65; border-radius: 8px; background: #fff; }
   .svc code { display: inline-block; background: #f0f0f0; padding: 4px 8px; border-radius: 6px; overflow-wrap: anywhere; user-select: all; } .svc details { margin-top: 14px; } .svc summary { cursor: pointer; font-weight: 700; padding: 6px 0; } .svc form { max-width: 560px; }
 </style>
 <link rel="stylesheet" href="official.css">
@@ -214,6 +215,10 @@
     <p class="msg err" id="err" role="alert" hidden></p>
     <section class="card svc" id="square"><h2>Square <span class="state"></span></h2><p class="secp">Card payments.</p><div class="found"></div>
       <div class="bar-btns" hidden><button class="act alt" type="button" data-do="squareCheck">Check again</button><button class="act no" type="button" data-do="squareRemove">Disconnect</button></div>
+      <div id="terms" hidden style="margin-top:16px"><b>Square Terminals for check-in</b><div id="termList"></div>
+        <form id="pairForm"><label class="field"><span>Name of the terminal</span><input type="text" name="name" required maxlength="60" autocomplete="off" value="Front desk"></label><label class="field"><span>Business location</span><select name="place" required></select></label><button class="act alt" type="submit">Get a sign-in code</button></form>
+        <p class="msg ok" id="code" role="status" hidden>On the Square Terminal, sign out, choose to sign in with a device code, and type <b id="codeIs" style="font-size:1.4rem"></b><br><button class="act" type="button" id="paired" style="margin-top:10px">The terminal is signed in</button></p>
+        <p class="when">This works only with a Square Terminal, the one with its own screen. With a small reader, charge in the Square app and choose “Already charged in the Square app” at check-in.</p></div>
       <details><summary>Connect Square</summary>
         <ol><li>Open <a href="https://developer.squareup.com/apps" target="_blank" rel="noopener">developer.squareup.com/apps</a> and log in with your Square account.</li><li>Make an application, for example “Work House”, and open it.</li><li>Switch from Sandbox to <b>Production</b> and copy the <b>Access token</b>.</li></ol>
         <form id="squareForm"><label class="field"><span>Production access token</span><input type="password" name="token" required maxlength="1000" autocomplete="off" spellcheck="false"></label><button class="act" type="submit">Connect Square</button></form>
@@ -251,6 +256,11 @@
       box.querySelector('.bar-btns').hidden = !s.saved; box.querySelector('summary').textContent = (s.saved ? 'Use other keys for ' : 'Connect ') + (id === 'square' ? 'Square' : 'Brivo');
       if (!was) box.querySelector('details').open = !s.saved;
     }
+    const sq = d.square, on = sq.saved && sq.info; $('terms').hidden = !on;
+    if (on) {
+      $('termList').innerHTML = (sq.info.terminals || []).map(t => '<p>' + esc(t.name) + ' <button class="act no" type="button" data-term="' + esc(t.id) + '">Remove</button></p>').join('') || '<p class="none">None yet.</p>';
+      const s = $('pairForm').elements.place, v = s.value; s.innerHTML = sq.info.places.filter(p => p.active).map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join(''); if (v) s.value = v;
+    }
     if (was && d.brivo.saved && !d.brivo.problem && d.brivo.checked !== was.brivo.checked) { $('next').hidden = true; $('brivo').querySelector('details').open = false; }
     $('callback').textContent = d.callback; was = d;
   }
@@ -265,6 +275,10 @@
     if (/Remove$/.test(action) && !confirm('Disconnect? The keys are deleted here. To stop them everywhere, also remove the application at ' + (action === 'squareRemove' ? 'Square' : 'Brivo') + '.')) return;
     act(b, async () => draw(await call('/staff/connect', { action })));
   });
+  let codeId = '';
+  $('pairForm').addEventListener('submit', e => { e.preventDefault(); const F = e.target.elements; act(e.submitter, async () => { const d = await call('/staff/connect', { action: 'squarePair', name: F.name.value, place: F.place.value }); codeId = d.id; $('codeIs').textContent = d.code; $('code').hidden = false; }); });
+  $('paired').addEventListener('click', e => act(e.target, async () => { draw(await call('/staff/connect', { action: 'squarePaired', id: codeId })); $('code').hidden = true; }));
+  $('termList').addEventListener('click', e => { const b = e.target.closest('[data-term]'); if (b && confirm('Remove this terminal from check-in?')) act(b, async () => draw(await call('/staff/connect', { action: 'terminalRemove', id: b.dataset.term }))); });
   const load = async () => draw(await call('/staff/connect'));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Staff.ok) load().catch(fail); });
   if (Staff.ok) load().catch(fail);
