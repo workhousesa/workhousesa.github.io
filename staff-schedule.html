@@ -174,6 +174,8 @@
   .field input { min-height: 50px; }
   .day { background: #fff; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; overflow: hidden; } .day h2 { margin: 0 !important; padding: 10px 16px; background: #eef5fa; font-size: 1.1rem !important; }
   .day ul { list-style: none; margin: 0; padding: 0; } .day li { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 11px 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .day time { min-width: 170px; font-weight: 700; } .day li.me { background: #faf3d1; } .day small { flex-basis: 100%; color: var(--muted); font-size: .92rem; }
+  .addshift { margin-bottom: 14px; } .addshift summary { cursor: pointer; font-weight: 700; padding: 11px 0; min-height: 44px; color: #005ea2; } .addshift form { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 16px; } .addshift .field { flex: 1 1 200px; } .addshift select, .addshift .field input { width: 100%; font: inherit; font-size: 16px; padding: 11px; min-height: 48px; border: 1px solid #565c65; border-radius: 8px; background: #fff; } .addshift button, .addshift .secp { flex: 1 1 100%; } .addshift button { flex-grow: 0; }
+  .day li { align-items: center; } .day li .act { margin-left: auto; } [hidden] { display: none !important; }
   .only { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 10px; font-weight: 700; } .only input { width: 22px; height: 22px; margin: 0; }
 </style>
 <link rel="stylesheet" href="official.css">
@@ -210,8 +212,10 @@
 <main>
   <div class="wrap staff">
     <div class="phead"><h1>Schedule</h1></div>
-    <p class="secp">The next 14 days, as published in Square. <span id="when"></span></p>
+    <p class="secp">The next 4 weeks, as published in Square. <span id="when"></span></p>
     <p class="msg err" id="err" role="alert" hidden></p>
+    <details class="addshift" id="addBox" hidden><summary>Add a shift</summary><form class="card" id="add"></form></details>
+    <p class="msg ok" id="ok" role="status" hidden></p>
     <label class="only" id="onlyBox" hidden><input type="checkbox" id="only"> Only my shifts</label>
     <div id="days"></div>
   </div>
@@ -229,10 +233,30 @@
   function draw() {
     const list = D.shifts.filter(s => !$('only').checked || s.me), days = [...new Set(list.map(s => s.start.slice(0, 10)))].sort();
     $('onlyBox').hidden = !D.shifts.some(s => s.me); $('when').textContent = D.checked ? 'Read ' + ago(D.checked) + '.' : '';
-    $('days').innerHTML = days.map(d => '<section class="day"><h2>' + new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + (d === D.today ? ', today' : '') + '</h2><ul>' + list.filter(s => s.start.startsWith(d)).map(s => '<li' + (s.me ? ' class="me"' : '') + '><time>' + time(s.start) + ' to ' + (s.end ? time(s.end) : '?') + '</time><span><b>' + esc(s.name) + '</b>' + (s.me ? ' (you)' : '') + (s.job ? ', ' + esc(s.job) : '') + (s.place ? ', ' + esc(s.place) : '') + '</span>' + (s.notes ? '<small>' + esc(s.notes) + '</small>' : '') + '</li>').join('') + '</ul></section>').join('')
-      || (D.problem ? '' : '<p class="none">No published shifts in the next 14 days.</p>');
+    $('days').innerHTML = days.map(d => '<section class="day"><h2>' + new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + (d === D.today ? ', today' : '') + '</h2><ul>' + list.filter(s => s.start.startsWith(d)).map(s => '<li' + (s.me ? ' class="me"' : '') + '><time>' + time(s.start) + ' to ' + (s.end ? time(s.end) + (s.end.slice(0, 10) > s.start.slice(0, 10) ? ' next day' : '') : '?') + '</time><span><b>' + esc(s.name) + '</b>' + (s.me ? ' (you)' : '') + (s.job ? ', ' + esc(s.job) : '') + (s.place ? ', ' + esc(s.place) : '') + '</span>' + (D.form ? '<button class="act no" type="button" data-off="' + esc(s.id) + '" data-who="' + esc(s.name) + '">Remove</button>' : '') + (s.notes ? '<small>' + esc(s.notes) + '</small>' : '') + '</li>').join('') + '</ul></section>').join('')
+      || (D.problem ? '' : '<p class="none">No published shifts in the next 4 weeks.</p>');
   }
-  async function load() { D = await call('/staff/schedule'); $('err').hidden = true; draw(); if (D.problem) fail(new Error(D.problem)); }
+  // the manager's form. What was picked stays, so the next day is quick to add
+  let id = crypto.randomUUID();
+  function drawForm() {
+    const f = D.form; $('addBox').hidden = !f;
+    if (!f || $('add').innerHTML) return;
+    if (f.problem || !f.jobs.length) { $('add').innerHTML = '<p class="secp">' + esc(f.problem || 'Square needs a job with every shift, and there are no jobs in Square yet. Add one in Square under Team.') + '</p>'; return; }
+    const pick = (n, t, l) => '<label class="field"><span>' + t + '</span><select name="' + n + '">' + l.map(([v, x]) => '<option value="' + esc(v) + '">' + esc(x) + '</option>').join('') + '</select></label>';
+    $('add').innerHTML = pick('who', 'Employee', [...f.people.map(p => [p.id, p.name]), ['', 'Open shift, nobody yet']]) + pick('job', 'Job', f.jobs.map(j => [j.id, j.title])) + (f.places.length > 1 ? pick('place', 'Location', f.places.map(p => [p.id, p.name])) : '')
+      + '<label class="field"><span>Day</span><input type="date" name="day" required min="' + D.today + '" max="' + D.last + '" value="' + D.today + '"></label><label class="field"><span>Start</span><input type="time" name="start" required value="08:00"></label><label class="field"><span>End</span><input type="time" name="end" required value="16:00"></label><label class="field"><span>Note (optional)</span><input name="notes" maxlength="300" autocomplete="off"></label>'
+      + '<p class="secp">This goes into Square and is published right away. Square emails the employee. An end time before the start time means the next day.</p><button class="act" type="submit">Add to the schedule</button>';
+    const e = $('add').elements, job = () => { const p = f.people.find(p => p.id === e.who.value), j = p && f.jobs.find(j => j.title.toLowerCase() === p.job.toLowerCase()); if (j) e.job.value = j.id; };
+    e.who.addEventListener('change', job); job();
+  }
+  async function change(b, body, said) {
+    b.disabled = true; $('ok').hidden = true;
+    try { await call('/staff/schedule', body); id = crypto.randomUUID(); await load(); $('ok').textContent = said; $('ok').hidden = false; } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center' }); }
+    b.disabled = false;
+  }
+  $('add').addEventListener('submit', x => { x.preventDefault(); const e = x.target.elements; change(x.submitter, { action: 'add', id, ...Object.fromEntries(['who', 'job', 'place', 'day', 'start', 'end', 'notes'].map(k => [k, e[k] ? e[k].value : ''])) }, 'The shift is on the schedule and in Square.'); });
+  $('days').addEventListener('click', x => { const b = x.target.closest('[data-off]'); if (b && confirm('Take this shift of ' + b.dataset.who + ' off the schedule? It is removed in Square too.')) change(b, { action: 'remove', shift: b.dataset.off }, 'The shift is off the schedule.'); });
+  async function load() { D = await call('/staff/schedule'); $('err').hidden = true; draw(); drawForm(); if (D.problem) fail(new Error(D.problem)); }
   $('only').addEventListener('change', draw);
   if (Staff.ok) load().catch(fail);
 </script>

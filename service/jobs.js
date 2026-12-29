@@ -6,7 +6,11 @@
 // Staff (send the token from /login as "Authorization: Bearer <token>"):
 //   POST /login   {name, password}       answers {token} that works for 12 hours. The manager leaves the name empty
 //                                        (or "manager") and uses STAFF_PASSWORD; employees use their own name and password
-//   GET  /staff/schedule                 the published shifts of the next 14 days, from Square
+//   GET  /staff/schedule                 the published shifts of the next 4 weeks, from Square
+//   POST /staff/schedule {action: add | remove}   the manager puts a shift in Square and publishes it, or takes it off
+//   GET  /staff/today                    manager: money, who is clocked in, new people and messages, for the Overview
+//   POST /staff/messages {action: send | drop}    manager: a message that pops up on the employees' screens
+//   GET  /staff/alerts                   the messages this person has not read; POST {seen: id} when read
 //   GET  /staff/me                       your own account;  POST /staff/me {action: contact | login, ...} changes it
 //   POST /logout                         ends this login on the service too, so its ticket is worthless afterwards
 //   GET  /staff/jobs                     every job: waiting, approved, turned down
@@ -62,6 +66,7 @@
 
 const MAX = { biz: 80, title: 100, phone: 30, pay: 60, where: 80, details: 600 };
 const DAY = 86400000;
+const WEEKS = 28; // days of schedule to show
 const LONGEST = 12 * 3600000; // a login never lasts longer than this
 const IDLE = 30 * 60000;     // and ends when it is not used for this long
 const today = () => new Date().toISOString().slice(0, 10);
@@ -169,6 +174,9 @@ export class JobStore {
       ordered_by TEXT, ordered INTEGER, ended_by TEXT, ended INTEGER)`);
     // links: the keys of other services (square, brivo), scrambled before they get here; info is what was found there
     this.sql.exec("CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, keys TEXT NOT NULL, info TEXT, problem TEXT, checked INTEGER NOT NULL)");
+    // messages from the manager. grp is the position it is for, null for everyone; reads is who pressed "I read it"
+    this.sql.exec("CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, text TEXT NOT NULL, grp TEXT, grp_name TEXT, by_name TEXT NOT NULL, created INTEGER NOT NULL, dropped INTEGER)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reads (message TEXT NOT NULL, who TEXT NOT NULL, name TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (message, who))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS cameras (id TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT NOT NULL, url TEXT NOT NULL, created INTEGER NOT NULL)");
     // bunks: state is free | taken | out (out of use). place is the room or house, "" when there is only one.
     // stays keeps who had which bunk and when, also after the bunk is deleted
@@ -426,7 +434,28 @@ export class JobStore {
     }
     if (op === "cameraRemove") { this.sql.exec("DELETE FROM cameras WHERE id = ?", a.id); return Response.json({ ok: true }); }
     if (op === "team") return Response.json(this.team(a.list));
-    if (op === "teamNames") return Response.json(this.sql.exec("SELECT square, name, job FROM people WHERE square IS NOT NULL").toArray());
+    if (op === "msgSend") { this.sql.exec("INSERT OR IGNORE INTO messages (id, text, grp, grp_name, by_name, created) VALUES (?, ?, ?, ?, ?, ?)", a.id, a.text, a.grp, a.grp_name, a.by, Date.now()); return Response.json({ ok: true }); }
+    if (op === "msgDrop") { this.sql.exec("UPDATE messages SET dropped = ? WHERE id = ? AND dropped IS NULL", Date.now(), a.id); return Response.json({ ok: true }); }
+    // a message pops up for a week, and not for someone who came later than the message
+    if (op === "msgFor") return Response.json(this.sql.exec(`SELECT m.id, m.text, m.by_name, m.created FROM messages m JOIN people p ON p.id = ? WHERE m.dropped IS NULL AND m.created > ? AND m.created >= p.created
+      AND (m.grp IS NULL OR m.grp = p.grp) AND NOT EXISTS (SELECT 1 FROM reads r WHERE r.message = m.id AND r.who = p.id) ORDER BY m.created`, a.who, Date.now() - 7 * DAY).toArray());
+    if (op === "msgSeen") {
+      if (this.sql.exec("SELECT id FROM messages WHERE id = ?", a.id).toArray().length) this.sql.exec("INSERT OR IGNORE INTO reads (message, who, name, t) VALUES (?, ?, ?, ?)", a.id, a.who, a.name, Date.now());
+      return Response.json({ ok: true });
+    }
+    if (op === "msgList") {
+      const people = this.sql.exec("SELECT id, name, grp, created FROM people WHERE id != 'manager' AND off = 0 ORDER BY name").toArray();
+      return Response.json(this.sql.exec("SELECT * FROM messages WHERE dropped IS NULL AND created > ? ORDER BY created DESC LIMIT 20", Date.now() - 7 * DAY).toArray().map(m => {
+        const read = this.sql.exec("SELECT who, name, t FROM reads WHERE message = ? ORDER BY t", m.id).toArray();
+        return { id: m.id, text: m.text, to: m.grp ? m.grp_name : "", created: m.created, read: read.map(r => r.name), unread: people.filter(p => p.created <= m.created && (!m.grp || m.grp === p.grp) && !read.some(r => r.who === p.id)).map(p => p.name) };
+      }));
+    }
+    if (op === "todayDesk") return Response.json({
+      // someone is new on the day of their first payment
+      fresh: this.sql.exec("SELECT p.guest, p.name, p.plan, p.by_name, MIN(p.done) AS done, b.number, b.place FROM payments p LEFT JOIN bunks b ON b.guest = p.guest WHERE p.status = 'paid' GROUP BY p.guest HAVING MIN(p.done) >= ? ORDER BY done DESC", a.week).toArray(),
+      paid: this.sql.exec("SELECT method, cents, done FROM payments WHERE status = 'paid' AND done >= ?", a.week).toArray(),
+      bunks: this.sql.exec("SELECT COUNT(*) AS n FROM bunks").one().n, free: this.sql.exec("SELECT COUNT(*) AS n FROM bunks WHERE state = 'free'").one().n });
+    if (op === "teamNames") return Response.json(this.sql.exec("SELECT square, name, job FROM people WHERE square IS NOT NULL" + (a.on ? " AND off = 0 ORDER BY name" : "")).toArray());
     if (op === "desk") { const r = this.desk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "deskOne") return Response.json(this.guest(a.guest));
     if (op === "deskAll") {
@@ -662,7 +691,7 @@ async function whoIs(env, request) {
   if (!p || p.off || !same(sig, await sign(env, `${id}.${exp}.${sid}.${p.salt}`))) return null;
   if (!(await (await store(env, { op: "session", sid, who: id })).json()).open) return null;
   const pages = allowed(manager, p.pages);
-  return { id, name: p.name, login: p.login, phone: p.phone, email: p.email, own: !!p.own, square: p.square, manager, sid, pages, tasks: JSON.parse(p.tasks || "[]"), can: k => pages.some(x => x.key === k) };
+  return { id, name: p.name, login: p.login, phone: p.phone, email: p.email, own: !!p.own, square: p.square, grp: p.grp, manager, sid, pages, tasks: JSON.parse(p.tasks || "[]"), can: k => pages.some(x => x.key === k) };
 }
 // Employee passwords are made here, 12 random letters and numbers (no look-alikes such as 0/o and 1/l),
 // so they cannot be guessed. Capitals, spaces and dashes don't matter when typing one.
@@ -783,7 +812,7 @@ async function ask(name, url, init) {
   try { r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10000) }); } catch (e) { throw new Error(name + " did not answer. Please try again in a moment."); }
   return { status: r.status, ok: r.ok, data: await r.json().catch(() => ({})) };
 }
-const square = (env, token, path, body) => ask("Square", (env.SQUARE_API || "https://connect.squareup.com") + path, { ...(body && { method: "POST", body: JSON.stringify(body) }),
+const square = (env, token, path, body, method = "POST") => ask("Square", (env.SQUARE_API || "https://connect.squareup.com") + path, { ...(body && { method, body: JSON.stringify(body) }),
   headers: { Authorization: "Bearer " + token, "Square-Version": "2026-12-16", ...(body && { "Content-Type": "application/json" }) } });
 const squareSaid = r => clean(r.data.errors?.[0]?.detail, 200) || "Square answered with error " + r.status + ".";
 // what this Square token can see: the business locations and the Square Terminals
@@ -792,7 +821,7 @@ async function readSquare(env, token) {
   const [l, d] = await Promise.all([get("/v2/locations"), get("/v2/devices").catch(() => ({ ok: false }))]);
   if (l.status === 401 || l.status === 403) throw new Error("Square did not accept this access token. Copy the Production access token, not the Sandbox one.");
   if (!l.ok) throw new Error("Square could not check the token just now. Please try again in a moment.");
-  return { places: (l.data.locations || []).map(x => ({ id: x.id, name: clean(x.name, 80), active: x.status === "ACTIVE" })),
+  return { places: (l.data.locations || []).map(x => ({ id: x.id, name: clean(x.name, 80), active: x.status === "ACTIVE", zone: x.timezone || "America/Chicago" })),
     devices: d.ok ? (d.data.devices || []).map(x => clean(x.attributes?.name || x.attributes?.model || "Square device", 80)) : null };
 }
 const brevo = (env, key, path, body) => ask("Brevo", (env.BREVO_API || "https://api.brevo.com") + path, { ...(body && { method: "POST", body: JSON.stringify(body) }), headers: { "api-key": key, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) } });
@@ -878,6 +907,67 @@ async function syncTeam(env, now) {
   await store(env, { op: "linkSave", id: "team", keys: "-", problem });
   return problem;
 }
+// the moment a clock in this time zone shows this day and time
+function moment(day, time, zone = "America/Chicago") {
+  const want = Date.parse(`${day}T${time}:00Z`);
+  const shows = t => Date.parse(new Date(t).toLocaleString("sv-SE", { timeZone: zone }).replace(" ", "T") + "Z");
+  let t = want;
+  for (let i = 0; i < 2; i++) t += want - shows(t); // twice, for the days the clock changes
+  return t;
+}
+// Square wants the time of the house with its distance to world time, like 2026-12-28T08:00:00-06:00
+function houseTime(day, time, zone) {
+  const off = Math.round((Date.parse(`${day}T${time}:00Z`) - moment(day, time, zone)) / 60000), n = Math.abs(off), two = x => String(x).padStart(2, "0");
+  return `${day}T${time}:00${off < 0 ? "-" : "+"}${two(Math.floor(n / 60))}:${two(n % 60)}`;
+}
+// What Square knows about today, at most a minute old: the money of the last 7 days and who is clocked in.
+// Each part keeps its last numbers, with their time, when Square does not answer
+async function squareToday(env) {
+  const [l, old] = await Promise.all([link(env, "square"), link(env, "today")]);
+  if (!l) return null;
+  const had = old && JSON.parse(old.info || "null"), was = had && had.day === localDay() ? had : { day: localDay() };
+  if (was.money !== undefined && old.checked > Date.now() - 60000) return was;
+  const k = await unlock(env, l.keys), places = (JSON.parse(l.info || "{}").places || []).filter(p => p.active);
+  const all = async (path, key, what, body) => {
+    const list = []; let cursor, n = 0;
+    do {
+      const r = await square(env, k.token, body ? path : path + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), body && { ...body, ...(cursor && { cursor }) });
+      if (!r.ok) throw new Error(`Square did not give ${what}: ` + squareSaid(r));
+      list.push(...(r.data[key] || [])); cursor = r.data.cursor;
+    } while (cursor && ++n < 20);
+    if (cursor) throw new Error(`Square has too much to count for ${what}. Look in Square.`);
+    return list;
+  };
+  const day = t => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }), since = new Date(moment(localDay(6), "00:00")).toISOString();
+  const money = async () => {
+    // Square lists the payments of one location at a time, the refunds of all of them together
+    const q = "?limit=100&begin_time=" + encodeURIComponent(since);
+    const [refunds, ...pays] = await Promise.all([all("/v2/refunds" + q, "refunds", "the refunds"), ...places.map(p => all("/v2/payments" + q + "&location_id=" + encodeURIComponent(p.id), "payments", "the sales"))]);
+    const sum = { today: 0, week: 0, cash: 0, card: 0, back: 0, count: 0 };
+    const add = (t, cents) => { sum.week += cents; if (day(t) !== localDay()) return false; sum.today += cents; return true; };
+    for (const p of pays.flat()) if (p.status === "COMPLETED") { const c = p.total_money?.amount || 0; if (add(p.created_at, c)) { sum.count++; sum[p.source_type === "CASH" ? "cash" : "card"] += c; } }
+    for (const r of refunds) if (["COMPLETED", "PENDING"].includes(r.status)) { const c = r.amount_money?.amount || 0; if (add(r.created_at, -c)) sum.back += c; }
+    return sum;
+  };
+  const working = async () => (await all("/v2/labor/timecards/search", "timecards", "who is clocked in", { limit: 200, query: { filter: { status: "OPEN" } } }))
+    .map(t => ({ square: t.team_member_id || "", since: Date.parse(t.start_at), rest: (t.breaks || []).some(b => !b.end_at), job: clean(t.wage?.title, 60) })).sort((a, b) => a.since - b.since);
+  const part = async (name, fn) => { try { if (!k) throw new Error(AGAIN); return { [name]: await fn(), [name + "At"]: Date.now(), [name + "No"]: "" }; } catch (e) { return { [name]: was[name] ?? null, [name + "At"]: was[name + "At"] || 0, [name + "No"]: e.message }; } };
+  const now = { day: localDay(), ...Object.assign({}, ...await Promise.all([part("money", money), part("working", working)])) };
+  await store(env, { op: "linkSave", id: "today", keys: "-", info: JSON.stringify(now) });
+  return now;
+}
+async function overview(env) {
+  const start = moment(localDay(), "00:00"), [sq, plan, names, desk, messages] = await Promise.all([squareToday(env), schedule(env), ...[{ op: "teamNames" }, { op: "todayDesk", week: moment(localDay(6), "00:00") }, { op: "msgList" }].map(async o => (await store(env, o)).json())]);
+  let money = sq && sq.money;
+  if (!sq) { // without Square only the payments written down at check-in are known
+    const day = desk.paid.filter(p => p.done >= start), add = l => l.reduce((t, p) => t + p.cents, 0);
+    money = { today: add(day), week: add(desk.paid), cash: add(day.filter(p => p.method === "cash")), card: add(day.filter(p => p.method !== "cash")), back: 0, count: day.length };
+  }
+  const working = ((sq && sq.working) || []).map(({ square, job, ...w }) => { const p = names.find(p => p.square === square); return { ...w, square, name: p?.name || "Someone who is not on the list", job: job || p?.job || "" }; });
+  return { square: !!sq, money, moneyAt: sq?.moneyAt, moneyNo: sq?.moneyNo || "", working: sq && !sq.working ? null : working.map(({ square, ...w }) => w), workingAt: sq?.workingAt, workingNo: sq?.workingNo || "",
+    shifts: plan.shifts.filter(s => s.start.startsWith(localDay())).map(({ square, ...s }) => ({ ...s, here: !!square && working.some(w => w.square === square) })), shiftsNo: sq ? plan.problem : "",
+    fresh: desk.fresh.map(({ guest, ...f }) => ({ ...f, today: f.done >= start })), bunks: desk.bunks, free: desk.free, messages };
+}
 // the published shifts from today, at most 5 minutes old
 async function schedule(env) {
   const [l, old] = await Promise.all([link(env, "square"), link(env, "shifts")]);
@@ -889,18 +979,56 @@ async function schedule(env) {
       if (!k) throw new Error(AGAIN);
       let cursor, n = 0;
       do {
-        const r = await square(env, k.token, "/v2/labor/scheduled-shifts/search", { limit: 50, query: { filter: { start: { start_at: new Date(Date.now() - DAY).toISOString(), end_at: new Date(Date.now() + 15 * DAY).toISOString() } }, sort: { field: "START_AT", order: "ASC" } }, ...(cursor && { cursor }) });
+        const r = await square(env, k.token, "/v2/labor/scheduled-shifts/search", { limit: 50, query: { filter: { start: { start_at: new Date(Date.now() - DAY).toISOString(), end_at: new Date(Date.now() + (WEEKS + 1) * DAY).toISOString() } }, sort: { field: "START_AT", order: "ASC" } }, ...(cursor && { cursor }) });
         if (!r.ok) throw new Error("Square did not give the schedule: " + squareSaid(r));
-        for (const { published_shift_details: s } of r.data.scheduled_shifts || []) if (s && !s.is_deleted) shifts.push({ who: s.team_member_id || "", place: s.location_id || "", start: clean(s.start_at, 16), end: clean(s.end_at, 16), notes: clean(s.notes, 300) });
+        for (const { id, published_shift_details: s } of r.data.scheduled_shifts || []) if (s && !s.is_deleted) shifts.push({ id, who: s.team_member_id || "", place: s.location_id || "", start: clean(s.start_at, 16), end: clean(s.end_at, 16), notes: clean(s.notes, 300) });
         cursor = r.data.cursor;
       } while (cursor && ++n < 20);
       info = { shifts, all: !cursor }; checked = Date.now();
       await store(env, { op: "linkSave", id: "shifts", keys: "-", info: JSON.stringify(info) });
     } catch (e) { problem = e.message; }
   }
-  const names = Object.fromEntries((await (await store(env, { op: "teamNames" })).json()).map(p => [p.square, p])), places = JSON.parse(l.info || "{}").places || [], last = localDay(-13);
+  const names = Object.fromEntries((await (await store(env, { op: "teamNames" })).json()).map(p => [p.square, p])), places = JSON.parse(l.info || "{}").places || [], last = localDay(1 - WEEKS);
   return { problem, checked, shifts: (info?.shifts || []).filter(s => s.start.slice(0, 10) >= localDay() && s.start.slice(0, 10) <= last)
     .map(({ who, place, ...s }) => ({ ...s, square: who, name: who ? names[who]?.name || "Someone" : "Open shift", job: names[who]?.job || "", place: places.length > 1 ? places.find(p => p.id === place)?.name || "" : "" })) };
+}
+
+// The manager's changes go into Square first; Square emails the employee about it. The list here gets the same
+// change, because Square's own search can be a few seconds behind
+async function changeShift(env, b) {
+  const l = await link(env, "square"), k = l && await unlock(env, l.keys);
+  if (!k) throw new Error(l ? AGAIN : "Connect Square first, on the Connections page.");
+  await schedule(env);
+  const go = async (path, body, method) => { const r = await square(env, k.token, "/v2/labor/scheduled-shifts" + path, body, method); if (!r.ok) throw new Error("Square did not save the shift: " + squareSaid(r)); return r.data.scheduled_shift || {}; };
+  const publish = (id, key) => go(`/${encodeURIComponent(id)}/publish`, { idempotency_key: key, scheduled_shift_notification_audience: "AFFECTED" });
+  let id = b.shift, add = null;
+  if (b.action === "remove") {
+    await go("/" + encodeURIComponent(id), { scheduled_shift: { draft_shift_details: { is_deleted: true } } }, "PUT");
+    await publish(id, crypto.randomUUID());
+  } else {
+    // an end that is not later than the start is on the next day (a night shift)
+    const next = new Date(Date.parse(b.day + "T12:00:00Z") + (b.end <= b.start ? DAY : 0)).toISOString().slice(0, 10);
+    const d = { location_id: b.place.id, job_id: b.job, start_at: houseTime(b.day, b.start, b.place.zone), end_at: houseTime(next, b.end, b.place.zone), notes: b.notes || undefined, team_member_id: b.who || undefined };
+    id = (await go("", { idempotency_key: b.id, scheduled_shift: { draft_shift_details: d } })).id;
+    await publish(id, b.id + "-p");
+    add = { id, who: b.who, place: b.place.id, start: d.start_at.slice(0, 16), end: d.end_at.slice(0, 16), notes: b.notes };
+  }
+  const c = await link(env, "shifts"), info = JSON.parse(c?.info || "null");
+  if (info) await store(env, { op: "linkSave", id: "shifts", keys: "-", info: JSON.stringify({ ...info, shifts: [...info.shifts.filter(s => s.id !== id), ...(add ? [add] : [])].sort((x, y) => x.start < y.start ? -1 : 1) }) });
+}
+// what the form for a new shift needs. Square wants a job with every shift
+async function shiftForm(env) {
+  const l = await link(env, "square"), k = l && await unlock(env, l.keys);
+  if (!k) return null;
+  const jobs = []; let cursor;
+  try {
+    do {
+      const r = await square(env, k.token, "/v2/team-members/jobs" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
+      if (!r.ok) throw new Error(squareSaid(r));
+      jobs.push(...(r.data.jobs || []).map(j => ({ id: j.id, title: clean(j.title, 80) }))); cursor = r.data.cursor;
+    } while (cursor && jobs.length < 1000);
+  } catch (e) { return { problem: "Square did not give the list of jobs: " + e.message }; }
+  return { jobs, people: (await (await store(env, { op: "teamNames", on: true })).json()).map(p => ({ id: p.square, name: p.name, job: p.job })), places: (JSON.parse(l.info || "{}").places || []).filter(p => p.active) };
 }
 
 // Card payments on a Square Terminal, and cash, which Square also keeps the books of. The payment's own id goes along, so asking Square twice never charges twice.
@@ -1131,7 +1259,43 @@ export default {
           return json({ ...answer, ok: c.state === "ok" || page.key === "admin", why: "check", state: c.state, code: c.code });
         }
         if (url.pathname === "/staff/me" && request.method === "GET") return json({ name: who.name, username: who.login, phone: who.phone || "", email: who.email || "", manager: who.manager, own: who.own, square: !!who.square, tasks: who.tasks });
-        if (url.pathname === "/staff/schedule" && request.method === "GET") { const d = await schedule(env); return json({ ...d, today: localDay(), shifts: d.shifts.map(({ square, ...s }) => ({ ...s, me: !!square && square === who.square })) }); }
+        if (url.pathname === "/staff/alerts") {
+          if (who.manager) return json({ messages: [] });
+          if (request.method === "POST") { const b = (await request.json().catch(() => null)) || {}; await store(env, { op: "msgSeen", id: clean(b.seen, 40), who: who.id, name: who.name }); }
+          return json({ messages: await (await store(env, { op: "msgFor", who: who.id })).json() });
+        }
+        if (["/staff/today", "/staff/messages"].includes(url.pathname) || (url.pathname === "/staff/schedule" && request.method === "POST")) {
+          if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
+          if (url.pathname === "/staff/today") return json(await overview(env));
+          const b = (await request.json().catch(() => null)) || {}, id = clean(b.id, 40);
+          if (url.pathname === "/staff/messages") {
+            if (b.action === "drop") { await store(env, { op: "msgDrop", id }); await note(env, who.name, "Took a message off the screens"); return json({ ok: true }); }
+            const text = clean(b.text, 500), grp = b.group ? (await (await store(env, { op: "admin", since: "9" })).json()).groups.find(g => g.id === b.group) : null;
+            if (b.action !== "send" || !/^[0-9a-f-]{36}$/.test(id)) return json({ error: "unknown action" }, 400);
+            if (!text) return json({ error: "Please type the message." }, 400);
+            if (b.group && !grp) return json({ error: "That position is no longer on the list." }, 400);
+            await store(env, { op: "msgSend", id, text, grp: grp?.id || null, grp_name: grp?.name || null, by: who.name });
+            await note(env, who.name, `Sent a message to ${grp ? grp.name : "everyone"}: ${text.slice(0, 200)}`);
+            return json({ ok: true });
+          }
+          try {
+            if (b.action === "remove" && b.shift) { await changeShift(env, { action: "remove", shift: clean(b.shift, 100) }); await note(env, who.name, "Took a shift off the schedule"); return json({ ok: true }); }
+            const f = await shiftForm(env), time = /^([01]\d|2[0-3]):[0-5]\d$/;
+            if (!f) return json({ error: "Connect Square first, on the Connections page." }, 400);
+            if (f.problem) return json({ error: f.problem }, 502);
+            const p = f.people.find(p => p.id === b.who), place = f.places.find(x => x.id === b.place) || (f.places.length === 1 ? f.places[0] : null);
+            if (b.action !== "add" || !/^[0-9a-f-]{36}$/.test(id)) return json({ error: "unknown action" }, 400);
+            if (b.who && !p) return json({ error: "That employee is not active in Square." }, 400);
+            if (!f.jobs.some(j => j.id === b.job)) return json({ error: "Please choose a job." }, 400);
+            if (!place) return json({ error: "Please choose a location." }, 400);
+            if (!/^\d{4}-\d\d-\d\d$/.test(b.day) || b.day < localDay() || b.day > localDay(1 - WEEKS)) return json({ error: "Please choose a day in the next 4 weeks." }, 400);
+            if (!time.test(b.start) || !time.test(b.end) || b.start === b.end) return json({ error: "Please check the start and end time." }, 400);
+            await changeShift(env, { action: "add", id, who: p?.id || "", job: b.job, place, day: b.day, start: b.start, end: b.end, notes: clean(b.notes, 300) });
+            await note(env, who.name, `Put ${p ? p.name : "an open shift"} on the schedule: ${b.day}, ${b.start} to ${b.end}`);
+            return json({ ok: true });
+          } catch (e) { return json({ error: e.message }, 502); }
+        }
+        if (url.pathname === "/staff/schedule" && request.method === "GET") { const d = await schedule(env); return json({ ...d, today: localDay(), last: localDay(1 - WEEKS), form: who.manager ? await shiftForm(env) : null, shifts: d.shifts.map(({ square, ...s }) => ({ ...s, me: !!square && square === who.square })) }); }
         if (url.pathname === "/staff/me" && request.method === "POST") {
           const b = (await request.json().catch(() => null)) || {};
           if (b.action === "contact") {
@@ -1242,7 +1406,7 @@ export default {
             const old = await link(env, "square"), was = old && await unlock(env, old.keys), places = JSON.parse(old?.info || "{}").places || [];
             const terminals = was && places.some(p => info.places.some(x => x.id === p.id)) ? was.terminals || [] : [];
             await store(env, { op: "linkSave", id: "square", keys: await lockUp(env, { token, terminals }), info: JSON.stringify({ ...info, terminals }) });
-            await store(env, { op: "linkRemove", id: "shifts" });
+            for (const x of ["shifts", "today"]) await store(env, { op: "linkRemove", id: x });
             await note(env, who.name, "Connected Square");
             await syncTeam(env, true);
             return all();
@@ -1292,7 +1456,7 @@ export default {
           const m = /^(square|brivo|brevo)(Check|Remove)$/.exec(b.action || "");
           if (!m) return json({ error: "unknown action" }, 400);
           if (m[2] === "Check") await checkLink(env, m[1]);
-          else { for (const x of m[1] === "square" ? ["square", "team", "shifts"] : [m[1]]) await store(env, { op: "linkRemove", id: x }); await note(env, who.name, "Disconnected " + { square: "Square", brivo: "Brivo", brevo: "Brevo" }[m[1]]); }
+          else { for (const x of m[1] === "square" ? ["square", "team", "shifts", "today"] : [m[1]]) await store(env, { op: "linkRemove", id: x }); await note(env, who.name, "Disconnected " + { square: "Square", brivo: "Brivo", brevo: "Brevo" }[m[1]]); }
           return all();
         }
         if (url.pathname === "/staff/checkin") {

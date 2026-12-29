@@ -54,7 +54,31 @@
     await ready;
     if (d.state === 'ok') { const p = document.createElement('p'); p.className = 'pagecode'; p.textContent = '✓ Checked Work House page · code ' + d.code; document.querySelector('main .wrap').append(p); }
     root.style.visibility = '';
+    alerts(); setInterval(() => { if (!document.hidden) alerts(); }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) alerts(); });
   })();
+  // Messages from the manager pop up over whatever page is open, and stay until the person says they read them
+  let box = null;
+  async function alerts(seen) {
+    if (!get('staffToken') || get('staffManager') || (box && !seen)) return;
+    let d;
+    try {
+      const r = await fetch(window.JOBS_API + '/staff/alerts', { method: seen ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + get('staffToken'), ...(seen && { 'Content-Type': 'application/json' }) }, body: seen && JSON.stringify({ seen }) });
+      if (!r.ok) throw 0; d = await r.json();
+    } catch (e) { if (seen && box) { const b = box.querySelector('button'); b.disabled = false; b.textContent = 'No connection. Try again'; } return; }
+    if (box && !seen) return; // another look was faster
+    if (box) { const old = box; box = null; old.close(); old.remove(); }
+    const m = d.messages[0];
+    if (!m) return;
+    box = document.createElement('dialog'); box.className = 'alertbox'; box.setAttribute('aria-labelledby', 'alertTitle');
+    box.innerHTML = '<h2 id="alertTitle">Message from the manager</h2><p class="what"></p><p class="from"></p><button type="button" class="btn wide">OK, I read it</button>';
+    box.querySelector('.what').textContent = m.text;
+    box.querySelector('.from').textContent = m.by_name + ', ' + new Date(m.created).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + (d.messages.length > 1 ? '. ' + (d.messages.length - 1) + ' more after this one.' : '');
+    box.addEventListener('cancel', e => e.preventDefault());
+    box.addEventListener('close', e => { if (box === e.target) box.showModal(); }); // a second Esc closes it anyway, so bring it back
+    box.querySelector('button').onclick = e => { e.target.disabled = true; alerts(m.id); };
+    document.body.append(box); box.showModal();
+  }
   window.addEventListener('pagehide', () => { if (get('staffToken')) sessionStorage.setItem('staffLeft', Date.now()); });
   // the Back button can bring a page back exactly as it was, so check again
   window.addEventListener('pageshow', e => { if (e.persisted) check(); });

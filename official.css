@@ -399,3 +399,9 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 @media (min-width: 900px) { .sbar { height: auto; min-height: 58px; } .snav { flex-wrap: wrap; } .snav a { min-height: 46px; } .sbar .sout { max-height: 40px; align-self: center; } }
 .sbar :focus-visible { outline: 3px solid #ffbe2e; outline-offset: -3px; }
 .pagecode { color: #5b6670; font-size: .82rem; margin: 28px 0 0; }
+/* a message from the manager on a staff screen */
+.alertbox { width: min(520px, calc(100vw - 32px)); max-height: 85vh; overflow: auto; border: 0; border-top: 10px solid #ffbe2e; border-radius: 10px; padding: 24px; color: #1b1b1b; background: #fff; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.alertbox::backdrop { background: rgba(0,0,0,.65); }
+.alertbox h2 { margin: 0 0 12px; font-size: 1.35rem; color: #162e51; }
+.alertbox .what { font-size: 1.25rem; line-height: 1.45; margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.alertbox .from { color: #565c65; margin: 0 0 18px; }
