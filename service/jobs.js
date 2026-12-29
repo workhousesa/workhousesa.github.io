@@ -18,6 +18,10 @@
 //                                        itemSave {item, name} | itemRemove {item}
 //   GET  /staff/reorder                  what must be reordered, what is ordered, and the last 50 that are finished
 //   POST /staff/reorder {id, action}     action: ordered | back (not ordered after all) | done (it arrived) | cancel (not needed)
+//   GET  /staff/connect                  manager only: are Square and Brivo connected, and what was found there (never the keys)
+//   POST /staff/connect {action}         squareSave {token} | squareCheck | squareRemove |
+//                                        brivoStart {key, client, secret}: answers {url}, Brivo's own login page | brivoCheck | brivoRemove
+//   GET  /staff/cameras                  manager only: the cameras;  POST {action: save {id?, name, place, url} | remove {id}}
 //   GET  /staff/bunks                    every bunk: free, taken (by whom) or out of use. The manager also gets the last 50 stays that ended
 //   POST /staff/bunks {action}           manager only: add {place, from, to} | removeMany {place, from, to} |
 //                                        give {id, name, note} | save {id, name, note} | free {id} | out {id, note} | back {id} | remove {id}
@@ -33,6 +37,7 @@
 //                                        tasks are the position's assignments: each needs an answer on every daily report
 //   POST /staff/pages {action}           check: look at the pages now | lock: accept them as they are now
 // Everyone:
+//   GET  /brivo/callback                 Brivo sends the manager back here after the login there
 //   POST /setup {code, look}             the set-up link: look answers {name}; without look it makes the password, once
 //   POST /visit {page, first}            counts a page view. Totals per day only, nothing about the visitor
 //   GET  /staff/open?page=<key>          every staff page asks this first: may this person open it, and is it really our page?
@@ -71,6 +76,8 @@ const FORMS = {
 const PAGES = [
   { key: "admin", file: "staff-admin.html", name: "Admin", manager: true },
   { key: "bunkadmin", file: "staff-bunkadmin.html", name: "Bunks", manager: true },
+  { key: "cameras", file: "staff-cameras.html", name: "Cameras", manager: true },
+  { key: "connect", file: "staff-connect.html", name: "Connections", manager: true },
   { key: "bunks", file: "staff-bunks.html", name: "Bunks", about: "See every bunk, which numbers are free and who has the others. They cannot change a bunk" },
   { key: "jobs", file: "staff-jobs.html", name: "Job posts", about: "Approve, turn down and take down jobs" },
   { key: "incident", file: "staff-report.html?kind=incident", name: "Incident report", about: "Write and send an incident report" },
@@ -133,6 +140,9 @@ export class JobStore {
       id TEXT PRIMARY KEY, item TEXT NOT NULL, item_name TEXT NOT NULL, list_name TEXT NOT NULL, qty TEXT, note TEXT,
       status TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL,
       ordered_by TEXT, ordered INTEGER, ended_by TEXT, ended INTEGER)`);
+    // links: the keys of other services (square, brivo), scrambled before they get here; info is what was found there
+    this.sql.exec("CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, keys TEXT NOT NULL, info TEXT, problem TEXT, checked INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS cameras (id TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT NOT NULL, url TEXT NOT NULL, created INTEGER NOT NULL)");
     // bunks: state is free | taken | out (out of use). place is the room or house, "" when there is only one.
     // stays keeps who had which bunk and when, also after the bunk is deleted
     this.sql.exec("CREATE TABLE IF NOT EXISTS bunks (id TEXT PRIMARY KEY, place TEXT NOT NULL COLLATE NOCASE, number INTEGER NOT NULL, state TEXT NOT NULL, name TEXT, note TEXT, since INTEGER, UNIQUE (place, number))");
@@ -269,6 +279,24 @@ export class JobStore {
   }
   async fetch(request) {
     const { op, ...a } = await request.json();
+    if (op === "link") return Response.json(this.sql.exec("SELECT * FROM links WHERE id = ?", a.id).toArray()[0] || null);
+    if (op === "linkSave") {
+      this.sql.exec("INSERT INTO links (id, keys, info, problem, checked) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET keys = excluded.keys, info = COALESCE(excluded.info, info), problem = excluded.problem, checked = excluded.checked", a.id, a.keys, a.info ?? null, a.problem || null, Date.now());
+      return Response.json({ ok: true });
+    }
+    if (op === "linkRemove") { this.sql.exec("DELETE FROM links WHERE id = ?", a.id); return Response.json({ ok: true }); }
+    if (op === "linkTake") { // read it and take it away in one step, so it works only once
+      const l = this.sql.exec("SELECT * FROM links WHERE id = ?", a.id).toArray()[0];
+      this.sql.exec("DELETE FROM links WHERE id = ?", a.id);
+      return Response.json(l || null);
+    }
+    if (op === "cameras") return Response.json(this.sql.exec("SELECT id, name, place, url FROM cameras ORDER BY place COLLATE NOCASE, name COLLATE NOCASE").toArray());
+    if (op === "cameraSave") {
+      if (!this.sql.exec("SELECT id FROM cameras WHERE id = ?", a.id).toArray().length && this.sql.exec("SELECT COUNT(*) AS n FROM cameras").one().n >= 500) return Response.json({ error: "There is room for 500 cameras." }, { status: 400 });
+      this.sql.exec("INSERT INTO cameras (id, name, place, url, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, place = excluded.place, url = excluded.url", a.id, a.name, a.place, a.url, Date.now());
+      return Response.json({ ok: true });
+    }
+    if (op === "cameraRemove") { this.sql.exec("DELETE FROM cameras WHERE id = ?", a.id); return Response.json({ ok: true }); }
     if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT * FROM bunks ORDER BY place, number").toArray(),
       ...(a.past && { past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
     if (op === "bunk") { const r = this.bunk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
@@ -597,6 +625,85 @@ function emailOf(v) {
   return !e ? "" : /^[^\s@<>,;?&"]+@[^\s@<>,;?&"]+\.[a-z]{2,}$/i.test(e) ? e : null;
 }
 
+// ---- other services: Square (card payments) and Brivo (doors). Their keys are scrambled with a key made from
+// STAFF_PASSWORD before they are stored, and are never sent to a page. After STAFF_PASSWORD changes they must be typed again.
+async function boxKey(env) {
+  return crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", enc.encode("workhouse-links:" + env.STAFF_PASSWORD)), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function lockUp(env, data) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return b64(iv) + "." + b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await boxKey(env), enc.encode(JSON.stringify(data))));
+}
+async function unlock(env, text) {
+  const raw = t => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  try { const [iv, body] = text.split("."); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw(iv) }, await boxKey(env), raw(body)))); } catch (e) { return null; }
+}
+const AGAIN = "The keys can no longer be read because the staff password in Cloudflare was changed. Please connect again.";
+async function ask(name, url, init) {
+  let r;
+  try { r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10000) }); } catch (e) { throw new Error(name + " did not answer. Please try again in a moment."); }
+  return { status: r.status, ok: r.ok, data: await r.json().catch(() => ({})) };
+}
+// what this Square token can see: the business locations and the Square Terminals
+async function readSquare(env, token) {
+  const get = path => ask("Square", (env.SQUARE_API || "https://connect.squareup.com") + path, { headers: { Authorization: "Bearer " + token, "Square-Version": "2026-12-16" } });
+  const [l, d] = await Promise.all([get("/v2/locations"), get("/v2/devices").catch(() => ({ ok: false }))]);
+  if (l.status === 401 || l.status === 403) throw new Error("Square did not accept this access token. Copy the Production access token, not the Sandbox one.");
+  if (!l.ok) throw new Error("Square could not check the token just now. Please try again in a moment.");
+  return { places: (l.data.locations || []).map(x => ({ name: clean(x.name, 80), active: x.status === "ACTIVE" })),
+    devices: d.ok ? (d.data.devices || []).map(x => clean(x.attributes?.name || x.attributes?.model || "Square device", 80)) : null };
+}
+const brivoAuth = env => env.BRIVO_AUTH || "https://auth.brivo.com";
+async function brivoToken(env, k, form) {
+  const r = await ask("Brivo", brivoAuth(env) + "/oauth/token", { method: "POST", body: new URLSearchParams(form),
+    headers: { Authorization: "Basic " + btoa(k.client + ":" + k.secret), "api-key": k.key, "Content-Type": "application/x-www-form-urlencoded" } });
+  if (!r.ok || !r.data.access_token) throw new Error(r.status >= 500 ? "Brivo could not answer just now. Please try again in a moment." : "Brivo did not accept the login. Please connect again and check the three keys.");
+  return r.data;
+}
+async function readBrivo(env, k, access) {
+  const r = await ask("Brivo", (env.BRIVO_API || "https://api.brivo.com") + "/v1/api/access-points?pageSize=100", { headers: { Authorization: "bearer " + access, "api-key": k.key } });
+  if (r.status === 403) throw new Error("Brivo refused. Check the API key, and that your Brivo account has API access turned on.");
+  if (!r.ok) throw new Error("Brivo could not list the doors just now. Please try again in a moment.");
+  const doors = (r.data.data || []).map(x => ({ name: clean(x.name, 80), site: clean(x.siteName, 80) }));
+  return { doors, count: Number(r.data.count) || doors.length };
+}
+const link = async (env, id) => (await store(env, { op: "link", id })).json();
+async function linksFor(env) {
+  const one = async id => { const l = await link(env, id); return l ? { saved: true, info: JSON.parse(l.info || "null"), problem: l.problem, checked: l.checked } : { saved: false }; };
+  return { square: await one("square"), brivo: await one("brivo") };
+}
+// look again with the keys we have, and remember what went wrong if it did
+async function checkLink(env, id) {
+  const l = await link(env, id);
+  if (!l) return;
+  const k = await unlock(env, l.keys);
+  let keys = l.keys, info = null, problem = "";
+  try {
+    if (!k) throw new Error(AGAIN);
+    if (id === "square") info = await readSquare(env, k.token);
+    else {
+      const t = await brivoToken(env, k, { grant_type: "refresh_token", refresh_token: k.refresh });
+      if (t.refresh_token) keys = await lockUp(env, { ...k, refresh: t.refresh_token });
+      info = await readBrivo(env, k, t.access_token);
+    }
+  } catch (e) { problem = e.message; }
+  await store(env, { op: "linkSave", id, keys, info: info && JSON.stringify(info), problem });
+}
+// Brivo sends the manager back with a code. The state was made by us minutes ago for this one login and works once
+async function brivoBack(env, url, back) {
+  const l = await (await store(env, { op: "linkTake", id: "brivo-start" })).json(), k = l && await unlock(env, l.keys), state = url.searchParams.get("state") || "", code = url.searchParams.get("code");
+  if (!k || l.checked < Date.now() - 10 * 60000 || !same(state, k.state)) return "This Brivo login is too old or was already used. Go back to Connections and press Connect Brivo again.";
+  if (!code) return "Brivo did not give permission. Go back to Connections and try again.";
+  try {
+    const { state: _, ...keep } = k, t = await brivoToken(env, k, { grant_type: "authorization_code", code, redirect_uri: back, client_id: k.client, client_secret: k.secret });
+    if (!t.refresh_token) return "Brivo did not allow a lasting connection. The application in Brivo needs the refresh token option.";
+    const info = await readBrivo(env, k, t.access_token);
+    await store(env, { op: "linkSave", id: "brivo", keys: await lockUp(env, { ...keep, refresh: t.refresh_token }), info: JSON.stringify(info) });
+    await note(env, "Manager", "Connected Brivo");
+    return "";
+  } catch (e) { return e.message; }
+}
+
 // ---- text messages through Twilio; false when it is not set up or did not work
 async function sendText(env, to, body) {
   if (!env.TWILIO_SID || !env.TWILIO_TOKEN || !env.TWILIO_FROM || !to) return false;
@@ -738,6 +845,13 @@ export default {
         return json({ name: p.login === p.name.toLowerCase() ? p.name : p.login, password: f.password });
       }
 
+      if (url.pathname === "/brivo/callback" && ["GET", "POST"].includes(request.method)) {
+        const said = await limited("brivo:" + ip, 20, 3600000) ? "Too many tries. Please wait an hour." : await brivoBack(env, url, url.origin + "/brivo/callback");
+        const text = said || "Brivo is connected. You can close this tab and go back to Connections.";
+        return new Response(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Brivo · The Work House</title><body style="font: 18px/1.5 system-ui, sans-serif; max-width: 520px; margin: 60px auto; padding: 0 20px"><h1 style="font-size: 26px">${said ? "Not connected" : "Connected"}</h1><p>${text}</p>`,
+          { status: said ? 400 : 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } });
+      }
+
       if (url.pathname === "/logout" && request.method === "POST") {
         const who = await whoIs(env, request);
         if (who) await store(env, { op: "sessionEnd", sid: who.sid });
@@ -855,6 +969,49 @@ export default {
           return json({ emailed: !!r.emailed || await emailReport(env, r) });
         }
 
+        if (url.pathname === "/staff/connect") {
+          if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
+          const all = async () => json({ ...await linksFor(env), callback: url.origin + "/brivo/callback" });
+          if (request.method === "GET") return all();
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          const b = (await request.json().catch(() => null)) || {}, word = v => typeof v === "string" && /^[\x21-\x7e]{8,1000}$/.test(v.trim()) ? v.trim() : "";
+          if (await limited("connect:" + who.id, 60, 3600000)) return json({ error: "Too many tries. Please wait a little." }, 429);
+          if (b.action === "squareSave") {
+            const token = word(b.token);
+            if (!token) return json({ error: "Please paste the Square access token." }, 400);
+            let info; try { info = await readSquare(env, token); } catch (e) { return json({ error: e.message }, 400); }
+            await store(env, { op: "linkSave", id: "square", keys: await lockUp(env, { token }), info: JSON.stringify(info) });
+            await note(env, who.name, "Connected Square");
+            return all();
+          }
+          if (b.action === "brivoStart") {
+            const k = { key: word(b.key), client: word(b.client), secret: word(b.secret) };
+            if (!k.key || !k.client || !k.secret) return json({ error: "Please paste all three Brivo keys." }, 400);
+            k.state = b64(crypto.getRandomValues(new Uint8Array(24)));
+            await store(env, { op: "linkSave", id: "brivo-start", keys: await lockUp(env, k) });
+            return json({ url: brivoAuth(env) + "/oauth/authorize?" + new URLSearchParams({ response_type: "code", client_id: k.client, redirect_uri: url.origin + "/brivo/callback", state: k.state }) });
+          }
+          const m = /^(square|brivo)(Check|Remove)$/.exec(b.action || "");
+          if (!m) return json({ error: "unknown action" }, 400);
+          if (m[2] === "Check") await checkLink(env, m[1]);
+          else { await store(env, { op: "linkRemove", id: m[1] }); await note(env, who.name, "Disconnected " + (m[1] === "square" ? "Square" : "Brivo")); }
+          return all();
+        }
+        if (url.pathname === "/staff/cameras") {
+          if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
+          if (request.method === "GET") return json(await (await store(env, { op: "cameras" })).json());
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          const b = (await request.json().catch(() => null)) || {}, id = /^[0-9a-f-]{36}$/.test(b.id || "") ? b.id : "", name = personName(b.name);
+          if (b.action === "remove" && id) { await store(env, { op: "cameraRemove", id }); await note(env, who.name, "Removed a camera"); return json({ ok: true }); }
+          if (b.action !== "save") return json({ error: "unknown action" }, 400);
+          if (!name) return json({ error: "Please type a name for the camera." }, 400);
+          let u; try { const t = clean(b.url, 300); u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : "http://" + t); } catch (e) { return json({ error: "Please check the address." }, 400); }
+          if (!/^https?:$/.test(u.protocol)) return json({ error: "The address must start with http:// or https://. An rtsp:// address does not open in a browser." }, 400);
+          if (u.username || u.password) return json({ error: "Leave the password out of the address. The camera asks for it when you open it." }, 400);
+          const r = await store(env, { op: "cameraSave", id: id || crypto.randomUUID(), name, place: personName(b.place), url: u.href });
+          if (r.ok) await note(env, who.name, (id ? "Changed" : "Added") + " the camera " + name);
+          return json(await r.json(), r.status);
+        }
         if (url.pathname === "/staff/bunks") {
           if (!who.can("bunks")) return no();
           if (request.method === "GET") return json(await (await store(env, { op: "bunks", past: who.manager })).json());

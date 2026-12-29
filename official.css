@@ -395,5 +395,7 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 .sout { flex: none; align-self: center; margin-left: 10px; min-height: 40px; padding: 0 14px; border: 1px solid #fff; border-radius: 6px; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; white-space: nowrap; }
 .sout:hover { background: #fff; color: #162e51; }
 @media (max-width: 599px) { .sbar { padding: 0 8px; } .shome { display: none; } .sme { padding: 4px 8px 0; } .snav a { padding: 4px 8px 0; font-size: .92rem; } .sout { margin-left: 6px; padding: 0 9px; font-size: .88rem; } }
+/* on computers a long menu goes on in a second row, so every page stays in sight */
+@media (min-width: 900px) { .sbar { height: auto; min-height: 58px; } .snav { flex-wrap: wrap; } .snav a { min-height: 46px; } .sbar .sout { max-height: 40px; align-self: center; } }
 .sbar :focus-visible { outline: 3px solid #ffbe2e; outline-offset: -3px; }
 .pagecode { color: #5b6670; font-size: .82rem; margin: 28px 0 0; }
