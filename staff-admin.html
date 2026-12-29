@@ -351,7 +351,7 @@
   const { $, esc, ago, call, fail } = Staff;
   let D = null;
   const NAMES = { 'index.html': 'Home', 'help.html': 'Get Help', 'jobs.html': 'Find a Job', 'post-job.html': 'Post a Job', 'involved.html': 'Get Involved', 'policies.html': 'Policies',
-    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-inventory.html': 'Inventory', 'staff-reorder.html': 'Reorder list', 'staff-settings.html': 'Settings' };
+    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-bunkadmin.html': 'Bunks (manager)', 'staff-bunks.html': 'Bunks', 'staff-inventory.html': 'Inventory', 'staff-reorder.html': 'Reorder list', 'staff-settings.html': 'Settings' };
   // the bar at the top links to the parts of this page: #tab-over, #tab-jobs ...
   const TITLES = { over: 'Overview', jobs: 'Jobs', people: 'Employees', groups: 'Positions', pages: 'Pages', safe: 'Security' };
   function openTab() {
@@ -373,7 +373,7 @@
 
   function drawOverview() {
     const sum = (n, k, page) => D.visits.filter(v => D.days.slice(-n).includes(v.day) && (!page || v.page === page)).reduce((t, v) => t + v[k], 0);
-    $('nums').innerHTML = [[sum(1, 'visits'), 'visits today'], [sum(7, 'visits'), 'visits in 7 days'], [D.waiting, 'jobs waiting for approval'], [D.live, 'jobs on the board'], [D.reorder.filter(r => r.status === 'open').length, 'items to reorder'], [D.reports, 'reports in 7 days'], [D.notEmailed, 'reports not emailed'], [D.people.length, 'employees'], [D.online, 'logged in now']]
+    $('nums').innerHTML = [[sum(1, 'visits'), 'visits today'], [sum(7, 'visits'), 'visits in 7 days'], [D.waiting, 'jobs waiting for approval'], [D.live, 'jobs on the board'], [D.bunksFree, 'bunks free of ' + D.bunks], [D.reorder.filter(r => r.status === 'open').length, 'items to reorder'], [D.reports, 'reports in 7 days'], [D.notEmailed, 'reports not emailed'], [D.people.length, 'employees'], [D.online, 'logged in now']]
       .map(([n, t]) => '<div class="num"><b>' + n + '</b><span>' + t + '</span></div>').join('');
     const per = D.days.map(d => D.visits.filter(v => v.day === d).reduce((t, v) => t + v.visits, 0)), top = Math.max(1, ...per);
     const day = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

@@ -26,7 +26,7 @@
   // Ask the service before showing anything: is this page part of this person's position, and does the page's code
   // fit its lock (is it really our page, unchanged)?
   const file = location.pathname.split('/').pop();
-  const key = { 'staff-admin.html': 'admin', 'staff-jobs.html': 'jobs', 'staff-reports.html': 'reports', 'staff-inventory.html': 'inventory', 'staff-reorder.html': 'reorder', 'staff-settings.html': 'settings' }[file]
+  const key = { 'staff-admin.html': 'admin', 'staff-bunkadmin.html': 'bunkadmin', 'staff-bunks.html': 'bunks', 'staff-jobs.html': 'jobs', 'staff-reports.html': 'reports', 'staff-inventory.html': 'inventory', 'staff-reorder.html': 'reorder', 'staff-settings.html': 'settings' }[file]
     || (file === 'staff-report.html' ? (new URLSearchParams(location.search).get('kind') === 'daily' ? 'daily' : 'incident') : '');
   const root = document.documentElement, ready = new Promise(r => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', r) : r());
   root.style.visibility = 'hidden';

@@ -386,7 +386,7 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 .snav { flex: 1 1 auto; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; position: relative; }
 .snav::-webkit-scrollbar { display: none; }
 .snav.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
-.snav a { flex: none; display: flex; align-items: center; padding: 4px 11px 0; color: #fff; text-decoration: none; font-weight: 700; font-size: .95rem; white-space: nowrap; border-bottom: 4px solid transparent; }
+.snav a { flex: none; display: flex; align-items: center; padding: 4px 8px 0; color: #fff; text-decoration: none; font-weight: 700; font-size: .95rem; white-space: nowrap; border-bottom: 4px solid transparent; }
 .snav a:hover { background: rgba(255,255,255,.1); }
 .snav a.on { border-bottom-color: #ffbe2e; background: rgba(255,255,255,.12); }
 .sme { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 11px 0; color: #fff; text-decoration: none; font-weight: 700; font-size: .95rem; border-bottom: 4px solid transparent; }

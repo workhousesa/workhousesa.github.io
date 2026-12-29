@@ -18,6 +18,9 @@
 //                                        itemSave {item, name} | itemRemove {item}
 //   GET  /staff/reorder                  what must be reordered, what is ordered, and the last 50 that are finished
 //   POST /staff/reorder {id, action}     action: ordered | back (not ordered after all) | done (it arrived) | cancel (not needed)
+//   GET  /staff/bunks                    every bunk: free, taken (by whom) or out of use. The manager also gets the last 50 stays that ended
+//   POST /staff/bunks {action}           manager only: add {place, from, to} | removeMany {place, from, to} |
+//                                        give {id, name, note} | save {id, name, note} | free {id} | out {id, note} | back {id} | remove {id}
 //   POST /staff/reports/<id> {action}    action: email (try the email again) | change {data, why, seen}, manager only
 // Manager only:
 //   POST /staff/jobs {job, until}        adds a job straight to the board;  /staff/jobs/<id> {action: edit, job, until} changes one
@@ -67,6 +70,8 @@ const FORMS = {
 // Every staff page there is. Menus and positions can only use these, never a loose link.
 const PAGES = [
   { key: "admin", file: "staff-admin.html", name: "Admin", manager: true },
+  { key: "bunkadmin", file: "staff-bunkadmin.html", name: "Bunks", manager: true },
+  { key: "bunks", file: "staff-bunks.html", name: "Bunks", about: "See every bunk, which numbers are free and who has the others. They cannot change a bunk" },
   { key: "jobs", file: "staff-jobs.html", name: "Job posts", about: "Approve, turn down and take down jobs" },
   { key: "incident", file: "staff-report.html?kind=incident", name: "Incident report", about: "Write and send an incident report" },
   { key: "daily", file: "staff-report.html?kind=daily", name: "Daily report", about: "Write and send a daily report" },
@@ -128,6 +133,10 @@ export class JobStore {
       id TEXT PRIMARY KEY, item TEXT NOT NULL, item_name TEXT NOT NULL, list_name TEXT NOT NULL, qty TEXT, note TEXT,
       status TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL,
       ordered_by TEXT, ordered INTEGER, ended_by TEXT, ended INTEGER)`);
+    // bunks: state is free | taken | out (out of use). place is the room or house, "" when there is only one.
+    // stays keeps who had which bunk and when, also after the bunk is deleted
+    this.sql.exec("CREATE TABLE IF NOT EXISTS bunks (id TEXT PRIMARY KEY, place TEXT NOT NULL COLLATE NOCASE, number INTEGER NOT NULL, state TEXT NOT NULL, name TEXT, note TEXT, since INTEGER, UNIQUE (place, number))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS stays (id TEXT PRIMARY KEY, bunk TEXT NOT NULL, place TEXT NOT NULL, number INTEGER NOT NULL, name TEXT NOT NULL, started INTEGER NOT NULL, by_name TEXT NOT NULL, ended INTEGER, ended_by TEXT)");
     this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_reorder ON reorders (item) WHERE status IN ('open', 'ordered')");
   }
   // simple limiter: at most `max` events with key k in the last `ms`
@@ -148,6 +157,51 @@ export class JobStore {
   }
   rows(where = "", more = "", ...args) {
     return this.sql.exec(`SELECT id, status, type, biz, title, phone, pay, place AS "where", details, posted, until, created${more} FROM jobs ${where} ORDER BY created DESC`, ...args).toArray();
+  }
+  // one change to the bunks; answers {ok, what} (what goes in the log) or {error}
+  bunk(a) {
+    const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0], label = b => `bunk ${b.number}${b.place ? ` (${b.place})` : ""}`;
+    if (a.action === "add" || a.action === "removeMany") {
+      const range = `${a.from === a.to ? "bunk " + a.from : `bunks ${a.from} to ${a.to}`}${a.place ? ` (${a.place})` : ""}`;
+      const there = this.sql.exec("SELECT * FROM bunks WHERE place = ? AND number BETWEEN ? AND ? ORDER BY number", a.place, a.from, a.to).toArray();
+      if (a.action === "removeMany") {
+        const taken = there.filter(b => b.state === "taken").map(b => b.number);
+        if (taken.length) return { error: `Someone still has bunk ${taken.slice(0, 10).join(", ")}${taken.length > 10 ? " and more" : ""}. Make those free first.` };
+        if (!there.length) return { error: "There are no bunks with those numbers." };
+        this.sql.exec("DELETE FROM bunks WHERE place = ? AND number BETWEEN ? AND ?", a.place, a.from, a.to);
+        return { ok: true, count: there.length, what: "Deleted " + range };
+      }
+      const have = new Set(there.map(b => b.number)), count = a.to - a.from + 1 - have.size;
+      if (!count) return { error: "Those bunks are already there." };
+      if (one("SELECT COUNT(*) AS n FROM bunks").n + count > 5000) return { error: "There is room for 5000 bunks." };
+      for (let n = a.from; n <= a.to; n++) if (!have.has(n)) this.sql.exec("INSERT INTO bunks (id, place, number, state) VALUES (?, ?, ?, 'free')", crypto.randomUUID(), a.place, n);
+      return { ok: true, count, what: "Added " + range };
+    }
+    const b = one("SELECT * FROM bunks WHERE id = ?", a.id);
+    if (!b) return { error: "That bunk is no longer there." };
+    // each step only from the state it fits, so a bunk can never be given to two people
+    const from = { give: ["free"], save: ["taken"], free: ["taken"], out: ["free"], back: ["out"], remove: ["free", "out"] }[a.action];
+    if (!from) return { error: "unknown action" };
+    if (!from.includes(b.state)) return { error: b.state === "taken" ? `Bunk ${b.number} belongs to ${b.name}. Make it free first.` : "This bunk was just changed. Please look again." };
+    if (a.action === "give" || a.action === "save") {
+      const other = one("SELECT * FROM bunks WHERE state = 'taken' AND name = ? COLLATE NOCASE AND id != ?", a.name, b.id);
+      if (other) return { error: `${a.name} already has ${label(other)}. Make that one free first. If this is another person, add a middle initial.` };
+    }
+    const now = Date.now();
+    if (a.action === "give") {
+      this.sql.exec("UPDATE bunks SET state = 'taken', name = ?, note = ?, since = ? WHERE id = ?", a.name, a.note, now, b.id);
+      this.sql.exec("INSERT INTO stays (id, bunk, place, number, name, started, by_name) VALUES (?, ?, ?, ?, ?, ?, ?)", crypto.randomUUID(), b.id, b.place, b.number, a.name, now, a.by);
+      return { ok: true, what: `Gave ${label(b)} to ${a.name}` };
+    }
+    if (a.action === "save") {
+      this.sql.exec("UPDATE bunks SET name = ?, note = ? WHERE id = ?", a.name, a.note, b.id);
+      this.sql.exec("UPDATE stays SET name = ? WHERE bunk = ? AND ended IS NULL", a.name, b.id);
+      return { ok: true, what: `Changed ${label(b)}: ${a.name}` };
+    }
+    if (a.action === "remove") { this.sql.exec("DELETE FROM bunks WHERE id = ?", b.id); return { ok: true, what: "Deleted " + label(b) }; }
+    if (a.action === "free") this.sql.exec("UPDATE stays SET ended = ?, ended_by = ? WHERE bunk = ? AND ended IS NULL", now, a.by, b.id);
+    this.sql.exec("UPDATE bunks SET state = ?, name = NULL, note = ?, since = ? WHERE id = ?", a.action === "out" ? "out" : "free", a.action === "out" ? a.note : null, a.action === "out" ? now : null, b.id);
+    return { ok: true, what: a.action === "free" ? `Made ${label(b)} free, it was ${b.name}'s` : a.action === "out" ? `Took ${label(b)} out of use` : `Put ${label(b)} back in use` };
   }
   // what is on the reorder list now, with how many are left
   reorders() {
@@ -215,6 +269,9 @@ export class JobStore {
   }
   async fetch(request) {
     const { op, ...a } = await request.json();
+    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT * FROM bunks ORDER BY place, number").toArray(),
+      ...(a.past && { past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
+    if (op === "bunk") { const r = this.bunk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "inventory") {
       const on = Object.fromEntries(this.reorders().map(r => [r.item, { status: r.status, qty: r.qty, note: r.note, by: r.by_name, created: r.created }]));
       const items = this.sql.exec("SELECT id, list, name, have FROM items ORDER BY name").toArray();
@@ -313,6 +370,8 @@ export class JobStore {
         waiting: n("SELECT COUNT(*) AS n FROM jobs WHERE status = 'pending'"),
         live: n("SELECT COUNT(*) AS n FROM jobs WHERE status = 'approved' AND (until IS NULL OR until >= ?)", today()),
         reports: n("SELECT COUNT(*) AS n FROM reports WHERE created > ?", Date.now() - 7 * DAY),
+        bunks: n("SELECT COUNT(*) AS n FROM bunks"),
+        bunksFree: n("SELECT COUNT(*) AS n FROM bunks WHERE state = 'free'"),
         reorder: this.reorders(),
         notEmailed: n("SELECT COUNT(*) AS n FROM reports WHERE emailed IS NULL")
       });
@@ -424,8 +483,8 @@ function allowed(manager, ticked) {
   const keys = JSON.parse(ticked || "[]");
   return PAGES.filter(p => manager || p.everyone || (!p.manager && keys.includes(p.key))).map(({ key, file, name }) => ({ key, file, name }));
 }
-// the menu: for the manager, jobs are in the Admin page, so the employees' job page is left out (it still opens)
-const menuOf = (manager, pages) => manager ? pages.filter(p => p.key !== "jobs") : pages;
+// the menu: for the manager, jobs are in the Admin page, so the employees' job page is left out (it still opens). The same goes for bunks
+const menuOf = (manager, pages) => manager ? pages.filter(p => p.key !== "jobs" && p.key !== "bunks") : pages;
 // who is asking: {id, name, manager, sid}, or null when not logged in
 async function whoIs(env, request) {
   if (!env.STAFF_PASSWORD) return null;
@@ -796,6 +855,22 @@ export default {
           return json({ emailed: !!r.emailed || await emailReport(env, r) });
         }
 
+        if (url.pathname === "/staff/bunks") {
+          if (!who.can("bunks")) return no();
+          if (request.method === "GET") return json(await (await store(env, { op: "bunks", past: who.manager })).json());
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          if (!who.manager) return json({ error: "Only the manager can change bunks." }, 403);
+          const b = (await request.json().catch(() => null)) || {}, name = personName(b.name), from = Number(b.from), to = Number(b.to);
+          if (["give", "save"].includes(b.action) && !name) return json({ error: "Please type the person's name." }, 400);
+          if (["add", "removeMany"].includes(b.action)) {
+            if (![from, to].every(n => Number.isInteger(n) && n >= 1 && n <= 99999) || to < from) return json({ error: "Please type a first and a last number, the lowest one first." }, 400);
+            if (to - from >= 500) return json({ error: "Please do 500 bunks or fewer at a time." }, 400);
+          }
+          const r = await store(env, { op: "bunk", action: b.action, id: typeof b.id === "string" ? b.id : "", place: personName(b.place), from, to, name, note: clean(b.note, 200), by: who.name });
+          const { what, ...d } = await r.json();
+          if (what) await note(env, who.name, what);
+          return json(d, r.status);
+        }
         if (url.pathname === "/staff/inventory") {
           if (!who.can("inventory")) return no();
           if (request.method === "GET") return json({ lists: await (await store(env, { op: "inventory" })).json() });
