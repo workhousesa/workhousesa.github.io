@@ -51,9 +51,9 @@
   // Staff pages have their own bar instead of the public header: one row with every option and Log out.
   // It comes from the service: the pages this person's position has. Only our own staff pages can be in it.
   const S = {
-    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', bunks: 'Bunks', checkin: 'Check-in', bunkadmin: 'Bunks', cameras: 'Cameras', connect: 'Connections', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu',
+    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', bunks: 'Bunks', checkin: 'Check-in', bunkadmin: 'Bunks', remote: 'Remote', cameras: 'Cameras', connect: 'Connections', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu',
           schedule: 'Schedule', over: 'Overview', ajobs: 'Jobs', groups: 'Positions', pages: 'Pages', safe: 'Security' },
-    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', bunks: 'Literas', checkin: 'Registro', bunkadmin: 'Literas', cameras: 'Cámaras', connect: 'Conexiones', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal',
+    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', bunks: 'Literas', checkin: 'Registro', bunkadmin: 'Literas', remote: 'Remoto', cameras: 'Cámaras', connect: 'Conexiones', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal',
           schedule: 'Horario', over: 'Resumen', ajobs: 'Trabajos', groups: 'Puestos', pages: 'Páginas', safe: 'Seguridad' }
   };
   // shorter names on phones and smaller windows, so the row fits next to Log out

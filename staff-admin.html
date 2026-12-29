@@ -212,7 +212,6 @@
   .live .num { border-top: 5px solid #005ea2; } .live .num b { font-size: 2.1rem; } .live .money { border-top-color: #00a91c; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 8px 24px; align-items: start; margin-top: 18px; } .two > div { min-width: 0; } .two h2 { margin: 14px 0 12px !important; } .two .phead { margin: 0; }
   .rows > div { padding: 11px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .rows > div:last-child { border-bottom: 0; } .rows b { font-size: 1.05rem; } .rows span { display: block; } .rows .act { margin-top: 8px; } .rows .good, .rows .wrong { font-size: .95rem; } .rows b .good { color: #00711a; }
-  #msgForm { margin: 0 0 12px; padding: 16px; } #msgForm textarea { width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #565c65; border-radius: 8px; }
   code.c { font-size: 1rem; white-space: nowrap; }
 </style>
 <link rel="stylesheet" href="official.css">
@@ -260,10 +259,6 @@
         <div><h2>Working now <span class="count" id="nWork">0</span></h2><div class="names rows" id="work"></div></div>
         <div><div class="phead"><h2>On the schedule today</h2><a class="act alt" href="staff-schedule.html">Schedule</a></div><div class="names rows" id="plan"></div></div>
         <div><h2>New people today <span class="count" id="nFresh">0</span></h2><div class="names rows" id="fresh"></div></div>
-        <div><h2>Message on the employees' screens</h2>
-          <form class="card" id="msgForm"><label class="field"><span>Message</span><textarea name="text" rows="3" maxlength="500" required></textarea></label>
-            <label class="field"><span>For</span><select name="group"></select></label><button class="act" type="submit">Send to their screens</button></form>
-          <div class="rows names" id="msgs" hidden></div></div>
       </div>
       <h2>Everything else</h2>
       <div class="nums" id="nums"></div>
@@ -357,7 +352,7 @@
   const { $, esc, ago, call, fail } = Staff;
   let D = null;
   const NAMES = { 'index.html': 'Home', 'help.html': 'Get Help', 'jobs.html': 'Find a Job', 'post-job.html': 'Post a Job', 'involved.html': 'Get Involved', 'policies.html': 'Policies',
-    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-bunkadmin.html': 'Bunks (manager)', 'staff-checkin.html': 'Check-in', 'staff-bunks.html': 'Bunks', 'staff-cameras.html': 'Cameras', 'staff-connect.html': 'Connections', 'staff-inventory.html': 'Inventory', 'staff-reorder.html': 'Reorder list', 'staff-schedule.html': 'Schedule', 'staff-settings.html': 'Settings' };
+    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-bunkadmin.html': 'Bunks (manager)', 'staff-checkin.html': 'Check-in', 'staff-bunks.html': 'Bunks', 'staff-remote.html': 'Remote', 'staff-cameras.html': 'Cameras', 'staff-connect.html': 'Connections', 'staff-inventory.html': 'Inventory', 'staff-reorder.html': 'Reorder list', 'staff-schedule.html': 'Schedule', 'staff-settings.html': 'Settings' };
   // the bar at the top links to the parts of this page: #tab-over, #tab-jobs ...
   const TITLES = { over: 'Overview', jobs: 'Jobs', groups: 'Positions', pages: 'Pages', safe: 'Security' };
   function openTab() {
@@ -387,7 +382,7 @@
     $('from').textContent = day(D.days[0]);
     $('views').innerHTML = ['index.html', 'help.html', 'jobs.html', 'post-job.html', 'involved.html', 'policies.html'].map(p => '<tr><td>' + NAMES[p] + '</td>' + [1, 7, 30].map(n => '<td class="n">' + sum(n, 'views', p) + '</td>').join('') + '</tr>').join('');
   }
-  // the live part: money, who is working, new people and messages, read again every minute
+  // the live part: money, who is working and new people, read again every minute
   const usd = c => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), clock = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' });
   const hour = s => { const [h, m] = s.slice(11, 16).split(':'); return (h % 12 || 12) + ':' + m + (h < 12 ? ' AM' : ' PM'); };
   function drawLive(L) {
@@ -404,14 +399,9 @@
     $('work').innerHTML = !L.square || !w ? none('Not known.') : w.map(p => row(esc(p.name) + (p.job ? ', ' + esc(p.job) : ''), 'Clocked in ' + (Date.now() - p.since > 72e6 ? new Date(p.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' : '') + clock(p.since) + (p.rest ? '. On a break' : '') + (Date.now() - p.since > 576e5 ? '. <b class="wrong">Over 16 hours, maybe forgot to clock out</b>' : ''))).join('') || none('Nobody is clocked in.');
     $('plan').innerHTML = L.shifts.map(s => row(esc(s.name) + (s.here ? ' <span class="good" style="display:inline">working now</span>' : ''), hour(s.start) + ' to ' + (s.end ? hour(s.end) : '?') + (s.place ? ', ' + esc(s.place) : ''))).join('') || none('No shifts today.');
     $('fresh').innerHTML = today.map(f => row(esc(f.name), (f.number ? 'Bunk ' + f.number + (f.place ? ', ' + esc(f.place) : '') : 'No bunk now') + ' · ' + (plans[f.plan] || 'other stay') + ' · ' + clock(f.done) + ', by ' + esc(f.by_name))).join('') || none('No new people yet today.');
-    $('msgs').hidden = !L.messages.length;
-    $('msgs').innerHTML = L.messages.map(m => '<div data-id="' + esc(m.id) + '"><b>' + esc(m.text) + '</b><span class="when">To ' + esc(m.to || 'everyone') + ', ' + ago(m.created) + '</span><span class="when">Read by ' + (m.read.length ? esc(m.read.join(', ')) : 'nobody yet') + (m.unread.length ? '. Not yet: ' + esc(m.unread.join(', ')) : '') + '</span><button class="act no" type="button" data-drop>Take it off the screens</button></div>').join('');
   }
   const live = () => call('/staff/today').then(drawLive);
   const lookAgain = () => { if (!document.hidden && !document.querySelector('[data-panel="over"]').hidden) live().catch(e => { $('liveNo').hidden = false; $('liveNo').textContent = e.message; }); };
-  let msgId = crypto.randomUUID();
-  $('msgForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target.elements; act(e.submitter, async () => { await call('/staff/messages', { action: 'send', id: msgId, text: f.text.value, group: f.group.value }); msgId = crypto.randomUUID(); f.text.value = ''; await live(); }); });
-  $('msgs').addEventListener('click', e => { if (e.target.matches('[data-drop]')) act(e.target, async () => { await call('/staff/messages', { action: 'drop', id: e.target.closest('[data-id]').dataset.id }); await live(); }); });
   function drawOrders() {
     const open = D.reorder.filter(r => r.status === 'open'), sent = D.reorder.length - open.length;
     $('nOrder').textContent = open.length;
@@ -492,7 +482,7 @@
     $('pageWarn').hidden = !bad.length;
     $('pageWarn').textContent = bad.some(f => f.state === 'changed') ? 'Some staff pages changed since you locked them, so they are closed for staff. Open Pages at the top.' : 'The staff pages are not locked yet, so they are closed for staff. Open Pages at the top.';
   }
-  async function load() { [D, jobs] = await Promise.all([call('/staff/admin'), call('/staff/jobs')]); drawOverview(); { const s = $('msgForm').elements.group, v = s.value; s.innerHTML = '<option value="">Everyone</option>' + D.groups.map(g => '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>').join(''); s.value = v; if (s.selectedIndex < 0) s.value = ''; } drawOrders(); drawJobs(); drawPeople(); drawGroups(); drawPages(D.check); }
+  async function load() { [D, jobs] = await Promise.all([call('/staff/admin'), call('/staff/jobs')]); drawOverview(); drawOrders(); drawJobs(); drawPeople(); drawGroups(); drawPages(D.check); }
   async function loadLog() {
     $('log').innerHTML = (await call('/staff/log')).map(l => '<p><span class="' + (l.what.startsWith('Wrong') ? 'bad' : '') + '">' + esc(l.who) + ': ' + esc(l.what) + '</span> <span class="when">' + new Date(l.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span></p>').join('');
   }

@@ -8,7 +8,8 @@
 //                                        (or "manager") and uses STAFF_PASSWORD; employees use their own name and password
 //   GET  /staff/schedule                 the published shifts of the next 4 weeks, from Square
 //   POST /staff/schedule {action: add | remove}   the manager puts a shift in Square and publishes it, or takes it off
-//   GET  /staff/today                    manager: money, who is clocked in, new people and messages, for the Overview
+//   GET  /staff/today                    manager: money, who is clocked in, and new people, for the Overview
+//   GET  /staff/messages                 manager: the messages of the last week and who read them, and the positions, for the Remote page
 //   POST /staff/messages {action: send | drop}    manager: a message that pops up on the employees' screens
 //   GET  /staff/alerts                   the messages this person has not read; POST {seen: id} when read
 //   GET  /staff/me                       your own account;  POST /staff/me {action: contact | login, ...} changes it
@@ -103,6 +104,7 @@ const PAGES = [
   { key: "admin", file: "staff-admin.html", name: "Admin", manager: true },
   { key: "bunkadmin", file: "staff-bunkadmin.html", name: "Bunks", manager: true },
   { key: "checkin", file: "staff-checkin.html", name: "Check-in", about: "Check people in and out, take their ID details, give them a bunk and take payments" },
+  { key: "remote", file: "staff-remote.html", name: "Remote", manager: true },
   { key: "cameras", file: "staff-cameras.html", name: "Cameras", manager: true },
   { key: "connect", file: "staff-connect.html", name: "Connections", manager: true },
   { key: "bunks", file: "staff-bunks.html", name: "Bunks", about: "See every bunk, which numbers are free and who has the others. They cannot change a bunk" },
@@ -957,7 +959,7 @@ async function squareToday(env) {
   return now;
 }
 async function overview(env) {
-  const start = moment(localDay(), "00:00"), [sq, plan, names, desk, messages] = await Promise.all([squareToday(env), schedule(env), ...[{ op: "teamNames" }, { op: "todayDesk", week: moment(localDay(6), "00:00") }, { op: "msgList" }].map(async o => (await store(env, o)).json())]);
+  const start = moment(localDay(), "00:00"), [sq, plan, names, desk] = await Promise.all([squareToday(env), schedule(env), ...[{ op: "teamNames" }, { op: "todayDesk", week: moment(localDay(6), "00:00") }].map(async o => (await store(env, o)).json())]);
   let money = sq && sq.money;
   if (!sq) { // without Square only the payments written down at check-in are known
     const day = desk.paid.filter(p => p.done >= start), add = l => l.reduce((t, p) => t + p.cents, 0);
@@ -966,7 +968,7 @@ async function overview(env) {
   const working = ((sq && sq.working) || []).map(({ square, job, ...w }) => { const p = names.find(p => p.square === square); return { ...w, square, name: p?.name || "Someone who is not on the list", job: job || p?.job || "" }; });
   return { square: !!sq, money, moneyAt: sq?.moneyAt, moneyNo: sq?.moneyNo || "", working: sq && !sq.working ? null : working.map(({ square, ...w }) => w), workingAt: sq?.workingAt, workingNo: sq?.workingNo || "",
     shifts: plan.shifts.filter(s => s.start.startsWith(localDay())).map(({ square, ...s }) => ({ ...s, here: !!square && working.some(w => w.square === square) })), shiftsNo: sq ? plan.problem : "",
-    fresh: desk.fresh.map(({ guest, ...f }) => ({ ...f, today: f.done >= start })), bunks: desk.bunks, free: desk.free, messages };
+    fresh: desk.fresh.map(({ guest, ...f }) => ({ ...f, today: f.done >= start })), bunks: desk.bunks, free: desk.free };
 }
 // the published shifts from today, at most 5 minutes old
 async function schedule(env) {
@@ -1267,6 +1269,10 @@ export default {
         if (["/staff/today", "/staff/messages"].includes(url.pathname) || (url.pathname === "/staff/schedule" && request.method === "POST")) {
           if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
           if (url.pathname === "/staff/today") return json(await overview(env));
+          if (url.pathname === "/staff/messages" && request.method === "GET") {
+            const [messages, d] = await Promise.all([{ op: "msgList" }, { op: "admin", since: "9" }].map(async o => (await store(env, o)).json()));
+            return json({ messages, groups: d.groups.map(({ id, name }) => ({ id, name })) });
+          }
           const b = (await request.json().catch(() => null)) || {}, id = clean(b.id, 40);
           if (url.pathname === "/staff/messages") {
             if (b.action === "drop") { await store(env, { op: "msgDrop", id }); await note(env, who.name, "Took a message off the screens"); return json({ ok: true }); }
