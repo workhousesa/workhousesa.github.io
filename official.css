@@ -430,3 +430,4 @@ header.top .wrap, .idstrip .wrap { max-width: 1200px; }
 .alertbox h2 { margin: 0 0 12px; font-size: 1.35rem; color: #162e51; }
 .alertbox .what { font-size: 1.25rem; line-height: 1.45; margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .alertbox .from { color: #565c65; margin: 0 0 18px; }
+.nbad { margin-left: auto; min-width: 24px; padding: 2px 7px; border-radius: 999px; background: #d83933; color: #fff; font-size: .85rem; text-align: center; }

@@ -10,7 +10,7 @@
   function end(why) {
     const token = get('staffToken');
     document.documentElement.style.display = 'none';
-    ['staffToken', 'staffUntil', 'staffName', 'staffManager', 'staffLeft', 'staffPages'].forEach(k => sessionStorage.removeItem(k));
+    ['staffToken', 'staffUntil', 'staffName', 'staffManager', 'staffLeft', 'staffPages', 'staffFailures'].forEach(k => sessionStorage.removeItem(k));
     if (why) sessionStorage.setItem('staffWhy', why);
     if (token && window.JOBS_API) fetch(window.JOBS_API + '/logout', { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
     location.replace('staff.html');
@@ -26,7 +26,7 @@
   // Ask the service before showing anything: is this page part of this person's position, and does the page's code
   // fit its lock (is it really our page, unchanged)?
   const file = location.pathname.split('/').pop();
-  const key = { 'staff-admin.html': 'admin', 'staff-bunkadmin.html': 'bunkadmin', 'staff-bunks.html': 'bunks', 'staff-donors.html': 'donors', 'staff-accounting.html': 'accounting', 'staff-stays.html': 'stays', 'staff-residents.html': 'residents', 'staff-schedule.html': 'schedule', 'staff-checkin.html': 'checkin', 'staff-remote.html': 'remote', 'staff-cameras.html': 'cameras', 'staff-connect.html': 'connect', 'staff-jobs.html': 'jobs', 'staff-reports.html': 'reports', 'staff-inventory.html': 'inventory', 'staff-reorder.html': 'reorder', 'staff-settings.html': 'settings' }[file]
+  const key = { 'staff-admin.html': 'admin', 'staff-bunkadmin.html': 'bunkadmin', 'staff-bunks.html': 'bunks', 'staff-donors.html': 'donors', 'staff-accounting.html': 'accounting', 'staff-stays.html': 'stays', 'staff-alerts.html': 'alerts', 'staff-adjust.html': 'adjust', 'staff-residents.html': 'residents', 'staff-schedule.html': 'schedule', 'staff-checkin.html': 'checkin', 'staff-remote.html': 'remote', 'staff-cameras.html': 'cameras', 'staff-connect.html': 'connect', 'staff-jobs.html': 'jobs', 'staff-reports.html': 'reports', 'staff-inventory.html': 'inventory', 'staff-reorder.html': 'reorder', 'staff-settings.html': 'settings' }[file]
     || (file === 'staff-report.html' ? (new URLSearchParams(location.search).get('kind') === 'daily' ? 'daily' : 'incident') : '');
   const root = document.documentElement, ready = new Promise(r => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', r) : r());
   root.style.visibility = 'hidden';
@@ -45,7 +45,7 @@
     catch (e) { return stop('Could not check this page', 'The service did not answer. Check your connection.', true); }
     if (r.status === 401) return end('away');
     if (!r.ok) return stop('Could not check this page', 'The service could not check this page just now.', true);
-    if (d.why !== 'password') sessionStorage.setItem('staffPages', JSON.stringify(d.pages));
+    if (d.why !== 'password') { sessionStorage.setItem('staffPages', JSON.stringify(d.pages)); sessionStorage.setItem('staffFailures', d.failures || 0); }
     window.dispatchEvent(new Event('staffpages'));
     if (!d.ok && d.why === 'password') return end('pick'); // still the first password: the login page asks for an own one
     if (!d.ok && d.why === 'position') return stop('Not part of your position', 'Your position does not include this page. Ask the manager if you need it.');

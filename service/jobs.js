@@ -36,6 +36,8 @@
 //                                        brevoSave {key} | brevoSender {sender} | brevoCheck | brevoRemove
 //   GET  /staff/cameras                  manager only: the cameras;  POST {action: save {id?, name, place, url} | remove {id}}
 //   GET  /staff/donors                   manager: everything behind the donors' page;  POST /staff/donors {action} changes it, see donorDesk()
+//   GET  /staff/notifications            manager: what failed in the system, and what works again;  POST {action: seen | done, key}
+//   GET  /staff/adjust                   who has a bunk and until when it is paid;  POST {action: time | excuse | staffOn | staffOff | staffGive, why}
 //   GET  /staff/stays?q&from&to&show&skip  every check-in and check-out with its day and time; all=1 gives them all, to download
 //   GET  /staff/accounting?year&fresh    the books: Square's sales and tax, expenses, payroll, tax reserve, day by day and month by month
 //   POST /staff/accounting {action}      expense | tax | cat | remove | fileRemove | payroll | payrollPaid | payrollRemove | move | percent | count, see bookDesk()
@@ -101,12 +103,19 @@ const FORMS = {
 
 // What a stay costs, in cents. The same prices are on the home page and the policies page.
 const PRICES = { night: { name: "1 night", cents: 2000 }, week: { name: "1 week", cents: 10000 }, month: { name: "1 month", cents: 32900 } };
+for (let n = 2; n <= 12; n++) PRICES["m" + n] = { name: n + " months", cents: n * PRICES.month.cents }; // paid at once: m2 to m12
 const ID_TYPES = ["Driver license", "State ID", "Passport", "Military ID", "Consular ID", "Permanent resident card", "Other"];
 const dollars = cents => "$" + (cents / 100).toFixed(2);
 // the last paid day after this plan, counted on from the day already paid for
+function shiftDay(from, n, unit) {
+  const d = new Date(from + "T00:00:00Z"), day = d.getUTCDate(); if (unit === "day") d.setUTCDate(day + n);
+  else { d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }
+  return d.toISOString().slice(0, 10);
+}
 function paidTo(from, plan) {
   const d = new Date(from + "T00:00:00Z");
-  if (plan === "month") { const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }
+  const months = plan === "month" ? 1 : Number((/^m(\d+)$/.exec(plan) || [])[1]);
+  if (months) { const day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + months); d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }
   else d.setUTCDate(d.getUTCDate() + (plan === "week" ? 7 : 1));
   return d.toISOString().slice(0, 10);
 }
@@ -116,6 +125,8 @@ const PAGES = [
   { key: "admin", file: "staff-admin.html", name: "Admin", manager: true },
   { key: "bunkadmin", file: "staff-bunkadmin.html", name: "Bunks", manager: true },
   { key: "checkin", file: "staff-checkin.html", name: "Check-in", about: "Check people in and out, take their ID details, give them a bunk and take payments" },
+  { key: "adjust", file: "staff-adjust.html", name: "Adjustments", about: "Add or take away paid days and months, excuse missed payments, and mark bunks of employees as not charged. This is the same as giving away money" },
+  { key: "alerts", file: "staff-alerts.html", name: "Notifications", manager: true },
   { key: "remote", file: "staff-remote.html", name: "Remote", manager: true },
   { key: "donors", file: "staff-donors.html", name: "Donors", manager: true },
   { key: "accounting", file: "staff-accounting.html", name: "Accounting", about: "See all the money: sales and tax from Square, expenses, receipts, everyone's pay, and profit. They can add and remove records" },
@@ -135,6 +146,7 @@ const PAGES = [
 ];
 const FILES = ["staff.html", "staff-setup.html", ...new Set(PAGES.map(p => p.file.split("?")[0]))];
 const SHARED = ["api.js", "staff-guard.js", "staff.js", "app.js", "official.css"]; // used by every staff page
+const ALSO = { "staff-checkin.html": ["idscan.js", "zxing.min.js"] }; // used by one page, and part of its code
 const PUBLIC = ["index.html", "help.html", "jobs.html", "post-job.html", "involved.html", "policies.html"];
 const localDay = (n = 0) => new Date(Date.now() - n * DAY).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
@@ -235,7 +247,26 @@ export class JobStore {
     this.sql.exec("CREATE INDEX IF NOT EXISTS fines_guest ON fines (guest, state)");
     this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_waiting ON payments (guest) WHERE status = 'waiting'");
     this.sql.exec("CREATE TABLE IF NOT EXISTS stays (id TEXT PRIMARY KEY, bunk TEXT NOT NULL, place TEXT NOT NULL, number INTEGER NOT NULL, name TEXT NOT NULL, started INTEGER NOT NULL, by_name TEXT NOT NULL, ended INTEGER, ended_by TEXT)");
+    // the time of day the paid time ends, and the door (Brivo): door is want | stop, or null when this person never got access.
+    // brivo is their id there; door_sent what Brivo was told last, so only changes are sent; door_invited the email that got the phone pass
+    const has = this.sql.exec("PRAGMA table_info(guests)").toArray().map(c => c.name);
+    for (const [c, t] of Object.entries({ paid_time: "TEXT", door: "TEXT", brivo: "TEXT", door_sent: "TEXT", door_group: "TEXT", door_invited: "TEXT", door_again: "INTEGER", door_problem: "TEXT", door_tried: "INTEGER" })) if (!has.includes(c)) this.sql.exec(`ALTER TABLE guests ADD COLUMN ${c} ${t}`);
+    // a bunk of an employee is not charged. The mark holds the time the bunk was given, so it ends by itself when the bunk is freed
+    if (!this.sql.exec("PRAGMA table_info(bunks)").toArray().some(c => c.name === "staff_since")) this.sql.exec("ALTER TABLE bunks ADD COLUMN staff_since INTEGER");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS adjusts (id TEXT PRIMARY KEY, name TEXT NOT NULL, number INTEGER NOT NULL, what TEXT NOT NULL, why TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS door_gone (brivo TEXT PRIMARY KEY, name TEXT NOT NULL)"); // details deleted here, still to delete in Brivo
+    // the Notifications page: one line for everything that can fail. fixed is when it worked again
+    this.sql.exec("CREATE TABLE IF NOT EXISTS failures (key TEXT PRIMARY KEY, area TEXT NOT NULL, text TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, times INTEGER NOT NULL, fixed INTEGER, seen INTEGER, told INTEGER)");
+    this.leases = new Map();
     this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_reorder ON reorders (item) WHERE status IN ('open', 'ordered')");
+  }
+  // something failed (text), or works again (no text)
+  failed(key, area, text) {
+    const now = Date.now(), old = this.sql.exec("SELECT * FROM failures WHERE key = ?", key).toArray()[0];
+    if (!text) { if (old && !old.fixed) this.sql.exec("UPDATE failures SET fixed = ? WHERE key = ?", now, key); return; }
+    if (old && !old.fixed) this.sql.exec("UPDATE failures SET text = ?, last = ?, times = times + 1 WHERE key = ?", text, now, key);
+    else this.sql.exec("INSERT INTO failures (key, area, text, first, last, times) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT (key) DO UPDATE SET area = excluded.area, text = excluded.text, first = excluded.first, last = excluded.last, times = 1, fixed = NULL, seen = NULL, told = NULL", key, area, text, now, now);
+    this.sql.exec("DELETE FROM failures WHERE fixed < ?", now - 90 * DAY);
   }
   // simple limiter: at most `max` events with key k in the last `ms`
   limited(k, max, ms, peek) { // peek: only look, don't count this one
@@ -344,8 +375,44 @@ export class JobStore {
   guest(id) {
     const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0], g = one("SELECT * FROM guests WHERE id = ?", id);
     if (!g) return null;
-    return { ...g, bunk: one("SELECT id, place, number, since FROM bunks WHERE guest = ?", id) || null, payments: this.sql.exec("SELECT * FROM payments WHERE guest = ? ORDER BY created DESC", id).toArray(),
+    return { ...g, bunk: one("SELECT id, place, number, since, (staff_since = since) AS staff FROM bunks WHERE guest = ?", id) || null, payments: this.sql.exec("SELECT * FROM payments WHERE guest = ? ORDER BY created DESC", id).toArray(),
       fines: this.sql.exec("SELECT id, what, cents, bunk, by_name, created FROM fines WHERE guest = ? AND state = 'open' ORDER BY created", id).toArray() };
+  }
+  // corrections by hand. Nothing here is a payment, so the money in the books stays as it was
+  adjust(a) {
+    const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0]; if (one("SELECT id FROM adjusts WHERE id = ?", a.id)) return { ok: true }; // the same press sent twice
+    const b = one("SELECT *, (staff_since = since) AS staff FROM bunks WHERE id = ?", a.bunk), gone = { error: "This bunk was just changed. Please look again." }; if (!b) return gone;
+    const done = (name, what) => { this.sql.exec("INSERT INTO adjusts (id, name, number, what, why, by_name, created) VALUES (?, ?, ?, ?, ?, ?, ?)", a.id, name, b.number, what, a.why, a.by, Date.now()); return { ok: true, what: `Adjusted bunk ${b.number}, ${name}: ${what}. Reason: ${a.why}` }; };
+    if (a.action === "staffGive") {
+      const r = this.bunk({ action: "give", id: b.id, name: a.name, note: "Employee", by: a.by }); if (r.error) return r;
+      this.sql.exec("UPDATE bunks SET staff_since = since WHERE id = ?", b.id); return done(a.name, "bunk of an employee, not charged");
+    }
+    if (b.state !== "taken" || b.since !== a.since) return gone;
+    const g = b.guest && one("SELECT * FROM guests WHERE id = ?", b.guest), today = localDay();
+    if (g && one("SELECT id FROM payments WHERE guest = ? AND status = 'waiting'", g.id)) return { error: "A payment is still waiting. Finish or cancel it on the Check-in page first." };
+    if (a.action === "staffOn") { if (b.staff) return { ok: true }; this.sql.exec("UPDATE bunks SET staff_since = since WHERE id = ?", b.id); return done(b.name, "employee, not charged from now on"); }
+    if (a.action === "staffOff") {
+      if (!b.staff) return { ok: true }; this.sql.exec("UPDATE bunks SET staff_since = NULL WHERE id = ?", b.id);
+      if (g && g.paid_until && g.paid_until < today) this.sql.exec("UPDATE guests SET paid_until = ? WHERE id = ?", today, g.id); // the free time is not charged afterwards
+      return done(b.name, "no longer free, pays from today");
+    }
+    if (!g) return { error: `${b.name} was not checked in on the Check-in page, so no paid day is known.` };
+    if (b.staff) return { error: `${b.name} is an employee and is not charged.` };
+    if ((g.paid_until || "") !== a.was) return { error: "The paid day was just changed. Please look again." };
+    let to;
+    if (a.action === "excuse") { if (!(g.paid_until < today)) return { error: "There are no missed days." }; to = today; }
+    else { if (a.n < 0 && !g.paid_until) return { error: "There is no paid time to take away." }; to = shiftDay(g.paid_until || today, a.n, a.unit); }
+    this.sql.exec("UPDATE guests SET paid_until = ?, paid_time = COALESCE(paid_time, ?) WHERE id = ?", to, houseClock(Date.now()), g.id);
+    const n = Math.abs(a.n), first = a.action === "excuse" ? "missed days excused" : `${a.n > 0 ? "added" : "took away"} ${n} ${a.unit}${n === 1 ? "" : "s"}`;
+    return done(g.name, `${first}, paid until ${to} (was ${g.paid_until || "not paid"})`);
+  }
+  // someone who was here before: by ID number with first name, or by email
+  known(number, name, email) {
+    const plain = t => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), first = t => String(t || "").trim().split(/\s+/)[0].toLowerCase();
+    const l = this.sql.exec("SELECT id, name, email, id_number, seen FROM guests ORDER BY seen DESC").toArray(), g = (plain(number).length > 2 && first(name) && l.find(g => plain(g.id_number) === plain(number) && first(g.name) === first(name))) || (email && l.find(g => (g.email || "").toLowerCase() === email.toLowerCase()));
+    if (!g) return null;
+    const b = this.sql.exec("SELECT number FROM bunks WHERE guest = ?", g.id).toArray()[0], s = this.sql.exec("SELECT COUNT(*) AS n, MAX(started) AS last FROM stays WHERE name = ? COLLATE NOCASE", g.name).one();
+    return { id: g.id, name: g.name, bunk: b ? b.number : null, stays: s.n, last: s.last || g.seen };
   }
   owed(guest) { return this.sql.exec("SELECT COALESCE(SUM(cents), 0) AS n FROM fines WHERE guest = ? AND state = 'open'", guest).one().n; }
   // unpaid fines go along with every payment, so rent is never taken without them. p.fines is what the page showed for fines
@@ -402,7 +469,7 @@ export class JobStore {
     this.sql.exec(status === "paid" ? "UPDATE fines SET state = 'paid' WHERE payment = ? AND state = 'open'" : "UPDATE fines SET payment = NULL WHERE payment = ? AND state = 'open'", id);
     if (status === "paid" && p.plan !== "fines") { // paying only fines gives no extra time
       const g = this.sql.exec("SELECT paid_until FROM guests WHERE id = ?", p.guest).toArray()[0];
-      if (g) this.sql.exec("UPDATE guests SET paid_until = ? WHERE id = ?", p.plan === "other" ? p.until : paidTo(g.paid_until || localDay(), p.plan), p.guest);
+      if (g) this.sql.exec("UPDATE guests SET paid_until = ?, paid_time = COALESCE(paid_time, ?) WHERE id = ?", p.plan === "other" ? p.until : paidTo(g.paid_until || localDay(), p.plan), houseClock(Date.now()), p.guest); // the first payment of a stay sets the time of day
     }
     return true;
   }
@@ -417,11 +484,16 @@ export class JobStore {
       }
       const no = this.finesNo(a.guest, a.pay); if (no) return { error: no }; // fines from an earlier stay
       if (!g && !d.id_number) return { error: "Please type the ID number." };
+      const known = !g && this.known(d.id_number, d.name, ""); // the same ID and first name is the same person, so there is never a second record
+      if (known) return { error: `${known.name} was here before. Their own record is opened, so nothing is stored twice.`, known: known.id };
+      const twin = this.sql.exec("SELECT id, name FROM guests WHERE email = ? COLLATE NOCASE AND id != ?", d.email, a.guest).toArray()[0];
+      if (twin) return { error: `This email already belongs to ${twin.name}. The door pass goes to the email, so everyone needs their own. If this is ${twin.name}, check them in from their own record.` };
       const r = this.bunk({ action: "give", id: a.bunk, name: d.name, note: "", by: a.by, guest: a.guest });
       if (r.error) return r.error.startsWith("This bunk") || r.error.startsWith("Bunk ") ? { error: "That bunk was just taken. Please choose another one.", bunk: true } : r;
-      if (g) { write(g.id, d); this.sql.exec("UPDATE guests SET paid_until = NULL WHERE id = ?", g.id); }
+      if (g) { write(g.id, d); this.sql.exec("UPDATE guests SET paid_until = NULL, paid_time = NULL WHERE id = ?", g.id); }
       else this.sql.exec("INSERT INTO guests (id, name, phone, email, id_type, id_number, em_name, em_phone, notes, created, by_name, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         a.guest, d.name, d.phone, d.email, d.id_type, d.id_number, d.em_name, d.em_phone, d.notes, Date.now(), a.by, Date.now());
+      if (a.doors) this.sql.exec("UPDATE guests SET door = 'want' WHERE id = ?", a.guest);
       const bad = this.addPayment({ id: a.guest, name: d.name }, a.pay, a.by);
       return bad ? { error: bad } : { ok: true, what: r.what };
     }
@@ -434,11 +506,21 @@ export class JobStore {
     }
     if (a.action === "forget") {
       if (g.bunk) return { error: "Check this person out first." };
+      if (g.brivo) this.sql.exec("INSERT OR IGNORE INTO door_gone (brivo, name) VALUES (?, ?)", g.brivo, g.name);
+      this.failed("door:" + g.id, "Doors", "");
       this.sql.exec("DELETE FROM guests WHERE id = ?", g.id);
       this.sql.exec("UPDATE fines SET state = 'removed' WHERE guest = ? AND state = 'open'", g.id);
       return { ok: true, what: "Deleted the details of " + g.name };
     }
+    if (a.action === "doorStop") { this.sql.exec("UPDATE guests SET door = 'stop', door_tried = NULL WHERE id = ?", g.id); return { ok: true, what: "Stopped the door access of " + g.name }; }
     if (!g.bunk) return { error: `${g.name} is not checked in.` };
+    if (a.action === "doorGive" || a.action === "doorMail") {
+      if (!a.doors) return { error: "Door access is not set up yet. The manager can do that on the Connections page, under Brivo." };
+      if (!g.email) return { error: "The door pass goes to an email address. Press Change details and add it first." };
+      if (a.action === "doorMail") this.sql.exec("UPDATE guests SET door_again = 1, door_sent = NULL, door_tried = NULL WHERE id = ?", g.id);
+      else this.sql.exec("UPDATE guests SET door = 'want', door_tried = NULL WHERE id = ?", g.id);
+      return { ok: true, what: (a.action === "doorMail" ? "Sent the door pass again to " : "Gave door access to ") + g.name };
+    }
     if (a.action === "pay") { const bad = this.addPayment(g, a.pay, a.by); return bad ? { error: bad } : { ok: true, again: g.payments.some(p => p.id === a.pay.id) }; }
     if (a.action === "leave") return this.bunk({ action: "free", id: g.bunk.id, by: a.by });
     if (a.action === "move") {
@@ -448,6 +530,7 @@ export class JobStore {
       this.sql.exec("UPDATE stays SET ended = ?, ended_by = ? WHERE bunk = ? AND ended IS NULL", now, a.by, g.bunk.id);
       this.sql.exec("UPDATE bunks SET state = 'free', name = NULL, note = NULL, since = NULL, guest = NULL WHERE id = ?", g.bunk.id);
       this.bunk({ action: "give", id: to.id, name: g.name, note: old.note, by: a.by, guest: g.id });
+      if (g.bunk.staff) this.sql.exec("UPDATE bunks SET staff_since = since WHERE id = ?", to.id);
       return { ok: true, what: `Moved ${g.name} from bunk ${g.bunk.number} to bunk ${to.number}` };
     }
     return { error: "unknown action" };
@@ -539,7 +622,7 @@ export class JobStore {
         men: one("SELECT COUNT(DISTINCT name COLLATE NOCASE) AS n FROM stays").n, nights: stays.reduce((t, s) => t + night(s), 0), since: stays.length ? first : null,
         paid: all("SELECT cents, done FROM payments WHERE status = 'paid' AND done >= ?", a.from), ledger: all("SELECT day, kind, cat, what, cents FROM ledger WHERE day >= ? ORDER BY day DESC, created DESC", a.day),
         repairs: all("SELECT title, about, cost, have, urgent, state, done FROM repairs ORDER BY state = 'done', urgent DESC, created"), updates: all("SELECT day, title, text FROM updates ORDER BY day DESC, created DESC LIMIT 12"),
-        late: one("SELECT COUNT(*) AS n FROM bunks b JOIN guests g ON g.id = b.guest WHERE g.paid_until IS NULL OR g.paid_until <= ?", localDay()).n, fines: one("SELECT COALESCE(SUM(f.cents), 0) AS n FROM fines f JOIN bunks b ON b.guest = f.guest WHERE f.state = 'open'").n,
+        late: one("SELECT COUNT(*) AS n FROM bunks b JOIN guests g ON g.id = b.guest WHERE b.staff_since IS NOT b.since AND (g.paid_until IS NULL OR g.paid_until <= ?)", localDay()).n, fines: one("SELECT COALESCE(SUM(f.cents), 0) AS n FROM fines f JOIN bunks b ON b.guest = f.guest WHERE f.state = 'open'").n,
         incidents: one("SELECT COUNT(*) AS n FROM reports WHERE kind = 'incident' AND created >= ?", Date.now() - 30 * DAY).n };
     }
     if (a.do === "add") {
@@ -633,12 +716,34 @@ export class JobStore {
       const f = this.sql.exec("SELECT name, type FROM files WHERE id = ?", a.id).toArray()[0];
       return f ? new Response(new Blob(this.sql.exec("SELECT data FROM file_parts WHERE file = ? ORDER BY n", a.id).toArray().map(p => p.data)), { headers: { "Content-Type": f.type } }) : Response.json({ error: "That receipt is no longer there." }, { status: 404 });
     }
+    if (op === "failed") { this.failed(a.key, a.area, a.text); return Response.json({ ok: true }); }
+    if (op === "failures") {
+      if (a.seen) this.sql.exec("UPDATE failures SET seen = ? WHERE seen IS NULL", Date.now());
+      if (a.done) this.sql.exec("UPDATE failures SET fixed = ? WHERE key = ? AND fixed IS NULL", Date.now(), a.done);
+      if (a.tell) { const l = this.sql.exec("SELECT area, text FROM failures WHERE fixed IS NULL AND told IS NULL").toArray(); this.sql.exec("UPDATE failures SET told = ? WHERE told IS NULL", Date.now()); return Response.json(l); }
+      if (a.count) return Response.json(this.sql.exec("SELECT COUNT(*) AS n FROM failures WHERE fixed IS NULL").one());
+      return Response.json({ open: this.sql.exec("SELECT * FROM failures WHERE fixed IS NULL ORDER BY last DESC LIMIT 200").toArray(), fixed: this.sql.exec("SELECT * FROM failures WHERE fixed IS NOT NULL ORDER BY fixed DESC LIMIT 50").toArray() });
+    }
+    // only one at a time may do this job; it frees itself when the time is over
+    if (op === "lease") { const free = (this.leases.get(a.k) || 0) < Date.now(); if (free) this.leases.set(a.k, Date.now() + a.ms); return Response.json({ free }); }
+    if (op === "release") { this.leases.delete(a.k); return Response.json({ ok: true }); }
+    if (op === "linkInfo") { this.sql.exec("UPDATE links SET info = ? WHERE id = ?", a.info, a.id); return Response.json({ ok: true }); }
+    if (op === "adjust") { const r = this.adjust(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
+    if (op === "adjusts") return Response.json({ bunks: this.sql.exec("SELECT b.id, b.number, b.place, b.name, b.state, b.since, b.guest, (b.staff_since = b.since) AS staff, g.paid_until FROM bunks b LEFT JOIN guests g ON g.id = b.guest WHERE b.state != 'out' ORDER BY b.place, b.number").toArray(), past: this.sql.exec("SELECT * FROM adjusts ORDER BY created DESC LIMIT 100").toArray() });
+    if (op === "known") return Response.json(this.known(a.number, a.name, a.email));
+    if (op === "doorList") return Response.json({ guests: this.sql.exec("SELECT g.*, b.id AS has, b.since, (b.staff_since = b.since) AS staff FROM guests g LEFT JOIN bunks b ON b.guest = g.id WHERE (g.door IS NOT NULL OR g.brivo IS NOT NULL)" + (a.guest ? " AND g.id = ?" : ""), ...(a.guest ? [a.guest] : [])).toArray(), gone: a.guest ? [] : this.sql.exec("SELECT * FROM door_gone LIMIT 5").toArray(), waiting: a.guest ? [] : this.sql.exec("SELECT id FROM payments WHERE status = 'waiting' ORDER BY created LIMIT 5").toArray() });
+    if (op === "doorSave") {
+      const cols = ["brivo", "door_sent", "door_group", "door_invited", "door_again", "door_problem", "door_tried"].filter(c => c in a.set);
+      this.sql.exec(`UPDATE guests SET ${cols.map(c => c + " = ?").join(", ")} WHERE id = ?`, ...cols.map(c => a.set[c]), a.id); return Response.json({ ok: true });
+    }
+    if (op === "doorGone") { this.sql.exec("DELETE FROM door_gone WHERE brivo = ?", a.brivo); return Response.json({ ok: true }); }
     if (op === "link") return Response.json(this.sql.exec("SELECT * FROM links WHERE id = ?", a.id).toArray()[0] || null);
     if (op === "linkSave") {
       this.sql.exec("INSERT INTO links (id, keys, info, problem, checked) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET keys = excluded.keys, info = COALESCE(excluded.info, info), problem = excluded.problem, checked = excluded.checked", a.id, a.keys, a.info ?? null, a.problem || null, Date.now());
+      const area = { square: "Square", team: "Employees from Square", flow: "Sales from Square", brivo: "Brivo doors", brevo: "Brevo emails" }[a.id]; if (area) this.failed("link:" + a.id, area, a.problem || "");
       return Response.json({ ok: true });
     }
-    if (op === "linkRemove") { this.sql.exec("DELETE FROM links WHERE id = ?", a.id); return Response.json({ ok: true }); }
+    if (op === "linkRemove") { this.failed("link:" + a.id, "", ""); this.sql.exec("DELETE FROM links WHERE id = ?", a.id); return Response.json({ ok: true }); }
     if (op === "linkTake") { // read it and take it away in one step, so it works only once
       const l = this.sql.exec("SELECT * FROM links WHERE id = ?", a.id).toArray()[0];
       this.sql.exec("DELETE FROM links WHERE id = ?", a.id);
@@ -677,7 +782,7 @@ export class JobStore {
     if (op === "desk") { const r = this.desk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "deskOne") return Response.json(this.guest(a.guest));
     if (op === "deskAll") {
-      const cols = "g.id, g.name, g.phone, g.paid_until, g.seen, b.number, b.place", like = "(instr(lower(g.name), lower(?)) > 0 OR (? != '' AND instr(g.phone, ?) > 0))", digits = a.q.replace(/\D/g, "");
+      const cols = "g.id, g.name, g.phone, g.paid_until, g.seen, b.number, b.place, (b.staff_since = b.since) AS staff", like = "(instr(lower(g.name), lower(?)) > 0 OR (? != '' AND instr(g.phone, ?) > 0))", digits = a.q.replace(/\D/g, "");
       const fits = a.q ? [a.q, digits, digits] : [];
       return Response.json({
         staying: this.sql.exec(`SELECT ${cols}, (SELECT COUNT(*) FROM payments p WHERE p.guest = g.id AND p.status = 'waiting') AS waiting, (SELECT p.plan FROM payments p WHERE p.guest = g.id AND p.status = 'paid' AND p.plan != 'fines' ORDER BY p.done DESC LIMIT 1) AS plan, (SELECT COALESCE(SUM(f.cents), 0) FROM fines f WHERE f.guest = g.id AND f.state = 'open') AS owes FROM guests g JOIN bunks b ON b.guest = g.id ${a.q ? "WHERE " + like : ""} ORDER BY g.name`, ...fits).toArray(),
@@ -689,7 +794,7 @@ export class JobStore {
     if (op === "payment") return Response.json(this.sql.exec("SELECT * FROM payments WHERE id = ?", a.id).toArray()[0] || null);
     if (op === "paySent") { this.sql.exec("UPDATE payments SET checkout = ? WHERE id = ?", a.checkout, a.id); return Response.json({ ok: true }); }
     if (op === "paySettle") return Response.json({ ok: this.settle(a.id, a.status, a.receipt, a.problem) });
-    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until, g.email, g.mailed, g.mailed_by, (SELECT p.plan FROM payments p WHERE p.guest = g.id AND p.status = 'paid' AND p.plan != 'fines' ORDER BY p.done DESC LIMIT 1) AS plan, (SELECT COALESCE(SUM(f.cents), 0) FROM fines f WHERE f.guest = g.id AND f.state = 'open') AS owes FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
+    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, (b.staff_since = b.since) AS staff, g.paid_until, g.email, g.mailed, g.mailed_by, (SELECT p.plan FROM payments p WHERE p.guest = g.id AND p.status = 'paid' AND p.plan != 'fines' ORDER BY p.done DESC LIMIT 1) AS plan, (SELECT COALESCE(SUM(f.cents), 0) FROM fines f WHERE f.guest = g.id AND f.state = 'open') AS owes FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
       ...(a.past && { fines: this.sql.exec("SELECT * FROM fine_types ORDER BY name").toArray(), given: this.sql.exec("SELECT f.id, f.guest, f.what, f.cents, f.by_name, f.created FROM fines f JOIN bunks b ON b.guest = f.guest WHERE f.state = 'open' ORDER BY f.created").toArray(), past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
     if (op === "residents") return Response.json({ bunks: this.sql.exec("SELECT b.id, b.number, b.place, b.state, b.name, b.since, b.guest IS NOT NULL AS known, g.phone, (SELECT COALESCE(SUM(f.cents), 0) FROM fines f WHERE f.guest = g.id AND f.state = 'open') AS owes FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(), fines: this.sql.exec("SELECT * FROM fine_types ORDER BY name").toArray() });
     if (op === "donor") { const r = this.donor(a); return Response.json(r, { status: r?.error ? 409 : 200 }); }
@@ -970,6 +1075,8 @@ async function freshPassword() {
   const password = newPassword(), salt = b64(crypto.getRandomValues(new Uint8Array(18)));
   return { password, salt, hash: await scramble(salt, password) };
 }
+// for the Notifications page. Without text: it works again. This never stops what was going on
+const alarm = async (env, key, area, text) => { try { await store(env, { op: "failed", key, area, text: text ? clean(text, 500) : "" }); } catch (e) { console.log("alarm", e.message); } };
 const note = (env, who, what) => store(env, { op: "log", who, what });
 const dayOf = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : null;
 const personName = v => clean(v, 60).replace(/\s+/g, " ");
@@ -985,7 +1092,7 @@ async function readCodes(env) {
     return f + ":" + await hex(await r.arrayBuffer());
   };
   const shared = (await Promise.all(SHARED.map(one))).join("|");
-  return Object.fromEntries(await Promise.all(FILES.map(async f => [f, await hex(enc.encode(await one(f) + "|" + shared))])));
+  return Object.fromEntries(await Promise.all(FILES.map(async f => [f, await hex(enc.encode((await Promise.all([f, ...(ALSO[f] || [])].map(one))).join("|") + "|" + shared))])));
 }
 const short = code => code ? (code.slice(0, 4) + "-" + code.slice(4, 8)).toUpperCase() : "";
 async function checkPages(env, { now, lock, by } = {}) {
@@ -1045,7 +1152,11 @@ async function checkOpen(env, { now, lock, by } = {}) {
   }
   return { problem, files: names.map(f => ({ file: f, state: judge(locks[f]), code: locks[f]?.seen?.length === 64 ? short(locks[f].seen) : "", lock: short(locks[f]?.code), checked: locks[f]?.checked || 0 })) };
 }
-const checkAll = async (env, o) => { const [staff, open] = await Promise.all([checkPages(env, o), checkOpen(env, o)]); return { ...staff, open }; };
+const checkAll = async (env, o) => {
+  const [staff, open] = await Promise.all([checkPages(env, o), checkOpen(env, o)]), bad = (l, x) => l.filter(f => x.includes(f.state)).map(f => f.file).join(", "), a = bad(staff.files, ["changed"]), b = bad(open.files, ["changed", "moved", "gone"]);
+  await alarm(env, "pages:staff", "Website", a && "Staff pages do not fit their lock and are closed for staff: " + a + ". Look at Security."); await alarm(env, "pages:open", "Website", b && "Pages that visitors see changed, moved or are gone: " + b + ". Look at Security.");
+  await alarm(env, "pages:read", "Website", staff.problem || open.problem); return { ...staff, open };
+};
 
 // ---- the first password of an employee: shown to the manager once, only its scrambled form is kept. The employee can
 // change it on the Settings page. Making a new one stops the old one and logs the person out everywhere
@@ -1101,7 +1212,12 @@ async function readSquare(env, token) {
   return { places: (l.data.locations || []).map(x => ({ id: x.id, name: clean(x.name, 80), active: x.status === "ACTIVE", zone: x.timezone || "America/Chicago" })),
     devices: d.ok ? (d.data.devices || []).map(x => clean(x.attributes?.name || x.attributes?.model || "Square device", 80)) : null };
 }
-const brevo = (env, key, path, body) => ask("Brevo", (env.BREVO_API || "https://api.brevo.com") + path, { ...(body && { method: "POST", body: JSON.stringify(body) }), headers: { "api-key": key, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) } });
+const brevo = async (env, key, path, body) => {
+  let r; try { r = await brevoAsk(env, key, path, body); } catch (e) { if (path.includes("smtp")) await alarm(env, "mail", "Emails", "An email may not have gone out: " + e.message); throw e; }
+  if (path.includes("smtp")) await alarm(env, "mail", "Emails", r.ok ? "" : "An email did not go out. " + brevoNo(r));
+  return r;
+};
+const brevoAsk = (env, key, path, body) => ask("Brevo", (env.BREVO_API || "https://api.brevo.com") + path, { ...(body && { method: "POST", body: JSON.stringify(body) }), headers: { "api-key": key, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) } });
 function brevoNo(r) {
   const said = clean(r.data.message, 200);
   if (/ip address/i.test(said)) return "Brevo blocks our service because its internet address changes. In Brevo, open Security, then Authorized IPs, and turn off blocking for API keys.";
@@ -1117,8 +1233,8 @@ async function readBrevo(env, key) {
 function updateMail(b) {
   const day = lang => new Date(b.paid_until + "T12:00:00Z").toLocaleDateString(lang, { timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const bunk = b.number + (b.place ? ", " + b.place : ""), late = b.paid_until && b.paid_until < localDay();
-  const parts = [`Hello ${b.name},`, `Your bunk at The Work House is number ${bunk}.`, !b.paid_until ? "We do not have a payment for your stay yet. Please see the front desk." : late ? `Your paid time ended on ${day("en-US")}. Please see the front desk.` : `You are paid until ${day("en-US")}.`, "Questions? Call (210) 836-7736.",
-    `Hola ${b.name}:`, `Su litera en The Work House es la número ${bunk}.`, !b.paid_until ? "Todavía no tenemos un pago por su estancia. Por favor pase a la recepción." : late ? `Su tiempo pagado terminó el ${day("es-US")}. Por favor pase a la recepción.` : `Su estancia está pagada hasta el ${day("es-US")}.`, "¿Preguntas? Llame al (210) 836-7736."];
+  const parts = [`Hello ${b.name},`, `Your bunk at The Work House is number ${bunk}.`, b.staff ? "There is no rent to pay for this bunk." : !b.paid_until ? "We do not have a payment for your stay yet. Please see the front desk." : late ? `Your paid time ended on ${day("en-US")}. Please see the front desk.` : `You are paid until ${day("en-US")}.`, "Questions? Call (210) 836-7736.",
+    `Hola ${b.name}:`, `Su litera en The Work House es la número ${bunk}.`, b.staff ? "No tiene que pagar renta por esta litera." : !b.paid_until ? "Todavía no tenemos un pago por su estancia. Por favor pase a la recepción." : late ? `Su tiempo pagado terminó el ${day("es-US")}. Por favor pase a la recepción.` : `Su estancia está pagada hasta el ${day("es-US")}.`, "¿Preguntas? Llame al (210) 836-7736."];
   const safe = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   return { subject: "The Work House: your bunk and paid day", textContent: parts.join("\n\n"), htmlContent: "<html><body>" + parts.map((p, i) => (i === 4 ? "<hr>" : "") + "<p>" + safe(p) + "</p>").join("") + "</body></html>" };
 }
@@ -1297,6 +1413,7 @@ async function bookFile(env, request, url, who, json, cors) {
   const r = await env.JOBS.get(env.JOBS.idFromName("board")).fetch("https://store/", { method: "POST", body: data, headers: { "X-File": encodeURIComponent(JSON.stringify({ id: crypto.randomUUID(), owner: id, name: clean(url.searchParams.get("name"), 100) || "Receipt", type, by: who.name })) } });
   const { what, ...d } = await r.json(); if (what) await note(env, who.name, what); return json(d, r.status);
 }
+const houseClock = t => new Date(t).toLocaleTimeString("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit" });
 const houseDay = t => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 // the last 12 weeks, Monday to Sunday, oldest first. Only weeks whose months are counted
 function weekly(byDay, known) {
@@ -1389,9 +1506,117 @@ async function readBrivo(env, k, access) {
   if (r.status === 403) throw new Error("Brivo refused. Check the API key, and that your Brivo account has API access turned on.");
   if (!r.ok) throw new Error("Brivo could not list the doors just now. Please try again in a moment.");
   const doors = (r.data.data || []).map(x => ({ name: clean(x.name, 80), site: clean(x.siteName, 80) }));
-  return { doors, count: Number(r.data.count) || doors.length };
+  // the groups in Brivo decide which doors open. Not every login may list them; then the number is typed
+  const g = await ask("Brivo", (env.BRIVO_API || "https://api.brivo.com") + "/v1/api/groups?pageSize=100", { headers: { Authorization: "bearer " + access, "api-key": k.key } }).catch(() => ({ ok: false }));
+  return { doors, count: Number(r.data.count) || doors.length, groups: g.ok ? (g.data.data || []).map(x => ({ id: String(x.id), name: clean(x.name, 80) })) : null };
 }
 const link = async (env, id) => (await store(env, { op: "link", id })).json();
+// ---- the doors. A login at Brivo works for 5 minutes and each renewal can only be used once, so one request at a time renews it
+async function brivoAccess(env) {
+  for (let i = 0; i < 12; i++) {
+    const l = await link(env, "brivo"), k = l && await unlock(env, l.keys);
+    if (!k) throw new Error(l ? AGAIN : "Brivo is not connected.");
+    if (k.access && k.accessUntil > Date.now() + 30000) return k.access;
+    if ((await (await store(env, { op: "lease", k: "brivo", ms: 25000 })).json()).free) {
+      try {
+        const t = await brivoToken(env, k, { grant_type: "refresh_token", refresh_token: k.refresh });
+        await store(env, { op: "linkSave", id: "brivo", keys: await lockUp(env, { ...k, refresh: t.refresh_token || k.refresh, access: t.access_token, accessUntil: Date.now() + (Number(t.expires_in) || 300) * 1000 }) });
+        return t.access_token;
+      } catch (e) { await alarm(env, "link:brivo", "Brivo doors", e.message); throw e; } finally { await store(env, { op: "release", k: "brivo" }); }
+    }
+    await new Promise(r => setTimeout(r, 500));
+  }
+  throw new Error("Brivo is busy. It is tried again in a few minutes.");
+}
+async function brivoCall(env, method, path, body) {
+  const access = await brivoAccess(env), k = await unlock(env, (await link(env, "brivo")).keys);
+  return ask("Brivo", (env.BRIVO_API || "https://api.brivo.com") + "/v1/api" + path, { method, headers: { Authorization: "bearer " + access, "api-key": k.key, ...(body && { "Content-Type": "application/json" }) }, ...(body && { body: JSON.stringify(body) }) });
+}
+const brivoNo = (r, what) => new Error(`Brivo did not ${what}: ` + (clean(r.data.message, 200) || "error " + r.status));
+// Brivo's group for residents and the closing time, or null while the manager has not chosen a group
+async function doorSet(env) { const i = JSON.parse((await link(env, "brivo"))?.info || "{}"); return i.group ? { group: i.group, close: i.close || "" } : null; }
+// until when the paid time runs: the last paid day, at the time of day they paid or the fixed time of the house
+const doorEnd = (g, set) => g.staff ? moment(Number(localDay().slice(0, 4)) + 1 + "-12-31", "23:59") : g.paid_until ? moment(g.paid_until, set?.close || g.paid_time || "23:59") : 0;
+// what the door should be for this person now
+function doorWant(g, set) {
+  const to = doorEnd(g, set), on = !!g.has && g.door === "want" && to > Date.now();
+  return on ? { on, to, from: Math.floor(g.since / 1000) * 1000, name: g.name, email: g.email || "", group: set.group } : { on, rest: !!g.door_invited && Date.now() - g.seen > 30 * DAY && Date.now() - (g.since || to || 0) > 30 * DAY };
+}
+// tells Brivo about one person. Who is new there is made shut off, and only opened after Brivo repeats the right end time
+async function doorTell(env, g, w) {
+  const save = set => store(env, { op: "doorSave", id: g.id, set }), stamp = t => new Date(t).toISOString().slice(0, 19) + "Z", same = (x, t) => Math.abs(Date.parse(x) - t) < 1000;
+  const shut = async on => {
+    const r = await brivoCall(env, "PUT", `/users/${g.brivo}/suspended`, { suspended: on });
+    if (r.status === 404 && on) { g.brivo = null; await save({ brivo: null, door_group: null, door_invited: null }); return; }
+    if (!r.ok) throw brivoNo(r, on ? "shut off the access" : "open the access");
+    let is = r.data.suspended; if (typeof is !== "boolean") is = (await brivoCall(env, "GET", `/users/${g.brivo}/suspended`)).data.suspended;
+    if (is !== on) throw new Error(on ? "Brivo still shows this person as active. Shut them off in Brivo Access now." : "Brivo still shows this person as shut off.");
+  };
+  if (!w.on) {
+    if (!g.brivo) return;
+    await shut(true);
+    if (w.rest && g.brivo) { // away for 30 days: give the phone pass back, so somebody else can use it
+      const r = await brivoCall(env, "POST", `/users/${g.brivo}/revoke-credentials`); if (!r.ok) throw brivoNo(r, "take back the phone pass"); await save({ door_invited: null });
+    }
+    return;
+  }
+  if (!w.email) throw new Error("There is no email address, so the door pass cannot be sent.");
+  const [first, ...rest] = w.name.split(" "), body = { firstName: first, lastName: rest.join(" ") || first, externalId: g.id, emails: [{ address: w.email, type: "home" }], effectiveFrom: stamp(w.from), effectiveTo: stamp(w.to) };
+  if (!g.brivo) {
+    let r = await brivoCall(env, "GET", `/users/${g.id}/external`), id = r.ok && r.data.id; // made earlier, when the answer got lost
+    if (!r.ok && r.status !== 404) throw brivoNo(r, "look up this person");
+    if (!id) { r = await brivoCall(env, "POST", "/users", { ...body, suspended: true }); if (!r.ok || !r.data.id) throw brivoNo(r, "add this person"); id = r.data.id; }
+    g.brivo = String(id); await save({ brivo: g.brivo });
+  }
+  const r = await brivoCall(env, "PATCH", "/users/" + g.brivo, body);
+  if (r.status === 404) { await save({ brivo: null, door_group: null, door_invited: null }); throw new Error("This person was deleted in Brivo. They are added again at the next try."); }
+  if (!r.ok) throw brivoNo(r, "save the time");
+  const u = await brivoCall(env, "GET", "/users/" + g.brivo);
+  if (!u.ok || !same(u.data.effectiveTo, w.to)) { await shut(true); throw new Error("Brivo did not keep the end time, so the access stays shut off."); }
+  if (!(u.data.emails || []).some(e => (e.address || "").toLowerCase() === w.email.toLowerCase())) { await shut(true); throw new Error("Brivo did not keep the email address, so the pass cannot be sent. Add it in Brivo Access, then press Try again."); }
+  if (g.door_group !== w.group) {
+    if (g.door_group) { const o = await brivoCall(env, "DELETE", `/groups/${g.door_group}/users/${g.brivo}`); if (!o.ok && o.status !== 404 && o.status !== 400) throw brivoNo(o, "take them out of the old group"); }
+    const p = await brivoCall(env, "PUT", `/groups/${encodeURIComponent(w.group)}/users/${g.brivo}`); if (!p.ok) throw brivoNo(p, "add them to the group for residents"); await save({ door_group: w.group });
+  }
+  await shut(false);
+  if (g.door_invited !== w.email || g.door_again) {
+    const path = `/users/${g.brivo}/credentials/digital-invitations`; if (g.door_again || g.door_invited) await brivoCall(env, "DELETE", path);
+    const i = await brivoCall(env, "POST", path + "?sendInvitationEmail=true&nfcEnabled=false&language=en");
+    if (i.status === 412) throw new Error("There are no phone passes left in Brivo, so no pass was emailed. Buy more, or take back old ones in Brivo Access.");
+    if (!i.ok && i.status !== 409) throw brivoNo(i, "email the door pass"); await save({ door_invited: w.email, door_again: null });
+  }
+}
+// brings Brivo in line with who has a bunk and paid. Runs after every change and every 5 minutes; what failed is tried again
+async function doorSync(env, only) {
+  const set = await doorSet(env); if (!set) return;
+  const { guests, gone } = await (await store(env, { op: "doorList", guest: only })).json(); let done = 0;
+  for (const g of guests) {
+    const w = doorWant(g, set), sent = JSON.stringify(w);
+    if ((sent === g.door_sent && !g.door_problem) || (g.door_problem && sent === g.door_sent && g.door_tried > Date.now() - 4 * 60000)) continue;
+    if (++done > 4) break; // the rest follows in 5 minutes
+    if (!(await (await store(env, { op: "lease", k: "door:" + g.id, ms: 60000 })).json()).free) continue;
+    let problem = "", last;
+    try {
+      for (let i = 0; i < 2; i++) { // it may have changed while Brivo was answering
+        const now = (await (await store(env, { op: "doorList", guest: g.id })).json()).guests[0]; if (!now) break;
+        const want = doorWant(now, set), text = JSON.stringify(want); if (text === last) break; last = text;
+        await doorTell(env, now, want); if (text !== now.door_sent && (want.on || (now.brivo && /"on":true/.test(now.door_sent || "")))) await note(env, "Doors", want.on ? `${now.name} can open the door until ${houseDay(want.to)} ${houseClock(want.to)}` : `${now.name} can no longer open the door`);
+      }
+    } catch (e) { problem = e.message; }
+    await store(env, { op: "doorSave", id: g.id, set: { door_sent: last ?? sent, door_problem: problem || null, door_tried: Date.now() } });
+    await alarm(env, "door:" + g.id, "Doors", problem && `${g.name}: ${problem}`); await store(env, { op: "release", k: "door:" + g.id });
+  }
+  for (const x of gone) { let r; try { r = await brivoCall(env, "DELETE", "/users/" + x.brivo); } catch (e) { r = { ok: false, status: 0, data: { message: e.message } }; }
+    if (r.ok || r.status === 404) await store(env, { op: "doorGone", brivo: x.brivo }); await alarm(env, "doorgone:" + x.brivo, "Doors", r.ok || r.status === 404 ? "" : `${x.name} was deleted here but not in Brivo yet: ${brivoNo(r, "delete them").message}`); }
+}
+// every 5 minutes: payments nobody is watching any more, the doors, and one text message about what is new on the Notifications page
+async function watch(env) {
+  const { waiting } = await (await store(env, { op: "doorList" })).json();
+  for (const p of waiting) try { await runPayment(env, p.id); } catch (e) { /* it is on the Notifications page */ }
+  await doorSync(env);
+  const l = await (await store(env, { op: "failures", tell: true })).json(), news = l.filter(f => f.area !== "Text messages");
+  if (news.length) await sendText(env, env.ALERT_TO, `Work House: ${news.length === 1 ? "something failed" : news.length + " things failed"}. ${news[0].area}: ${news[0].text.slice(0, 200)} See ${env.SITE}staff-alerts.html`);
+}
 async function linksFor(env) {
   const one = async id => { const l = await link(env, id); return l ? { saved: true, info: JSON.parse(l.info || "null"), problem: l.problem, checked: l.checked } : { saved: false }; };
   return { square: await one("square"), brivo: await one("brivo"), brevo: await one("brevo") };
@@ -1407,9 +1632,8 @@ async function checkLink(env, id) {
     if (id === "square") info = { ...await readSquare(env, k.token), terminals: k.terminals || [] };
     else if (id === "brevo") { info = await readBrevo(env, k.key); info.sender = info.senders.some(s => s.email === k.sender) ? k.sender : ""; }
     else {
-      const t = await brivoToken(env, k, { grant_type: "refresh_token", refresh_token: k.refresh });
-      if (t.refresh_token) keys = await lockUp(env, { ...k, refresh: t.refresh_token });
-      info = await readBrivo(env, k, t.access_token);
+      const old = JSON.parse(l.info || "{}"), access = await brivoAccess(env); keys = (await link(env, "brivo")).keys; // the login may just have been renewed
+      info = { ...await readBrivo(env, k, access), group: old.group || "", close: old.close || "" };
     }
   } catch (e) { problem = e.message; }
   await store(env, { op: "linkSave", id, keys, info: info && JSON.stringify(info), problem });
@@ -1575,6 +1799,10 @@ async function shiftForm(env) {
 // Card payments on a Square Terminal, and cash, which Square also keeps the books of. The payment's own id goes along, so asking Square twice never charges twice.
 // Square says when it is paid; until then the payment stays "waiting", also when Square or the internet is down.
 async function runPayment(env, id, cancel) {
+  try { const p = await askPayment(env, id, cancel); if (p) await alarm(env, "pay:" + id, "Payments", ""); return p; }
+  catch (e) { const p = await (await store(env, { op: "payment", id })).json(); if (p) await alarm(env, "pay:" + id, "Payments", `The payment of ${p.name}, ${dollars(p.cents)}, is not settled: ${e.message}`); throw e; }
+}
+async function askPayment(env, id, cancel) {
   const p = await (await store(env, { op: "payment", id })).json();
   if (!p || p.status !== "waiting") return p;
   const l = await link(env, "square"), k = l && await unlock(env, l.keys);
@@ -1619,7 +1847,7 @@ async function brivoBack(env, url, back) {
   try {
     const { state: _, ...keep } = k, t = await brivoToken(env, k, { grant_type: "authorization_code", code, redirect_uri: back, client_id: k.client, client_secret: k.secret });
     if (!t.refresh_token) return "Brivo did not allow a lasting connection. The application in Brivo needs the refresh token option.";
-    const info = await readBrivo(env, k, t.access_token);
+    const info = await readBrivo(env, k, t.access_token), was = JSON.parse((await link(env, "brivo"))?.info || "{}"); info.group = was.group || ""; info.close = was.close || "";
     await store(env, { op: "linkSave", id: "brivo", keys: await lockUp(env, { ...keep, refresh: t.refresh_token }), info: JSON.stringify(info) });
     await note(env, "Manager", "Connected Brivo");
     return "";
@@ -1634,6 +1862,7 @@ async function sendText(env, to, body) {
     headers: { Authorization: "Basic " + btoa(env.TWILIO_SID + ":" + env.TWILIO_TOKEN), "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ To: to, From: env.TWILIO_FROM, Body: body.slice(0, 480) })
   }).catch(() => null);
+  await alarm(env, "texts", "Text messages", r && r.ok ? "" : "A text message could not be sent" + (r ? " (Twilio error " + r.status + ")." : ", Twilio did not answer."));
   return !!r && r.ok;
 }
 async function alertStaff(env, job) {
@@ -1683,14 +1912,22 @@ async function emailReport(env, r, change) {
   const text = `${FORMS[r.kind].title}\nWritten by ${r.by_name}\n${change ? `Changed by ${change.by}. Reason: ${change.why}\n` : ""}\n` + lines(r).map(([k, v]) => `${k}:\n${v}`).join("\n\n") + "\n\nSent from the Work House staff pages.";
   try {
     await env.EMAIL.send({ to, from: { email: env.REPORT_FROM, name: "The Work House" }, subject: `${change ? "Changed: " : ""}${FORMS[r.kind].title}: ${about}`.replace(/\s+/g, " "), text });
-  } catch (e) { console.log("report email failed", e.code, e.message); return false; }
+  } catch (e) { console.log("report email failed", e.code, e.message); await alarm(env, "reportmail", "Emails", "A report was saved, but could not be emailed: " + e.message); return false; }
+  await alarm(env, "reportmail", "Emails", "");
   await store(env, { op: "reportEmailed", id: r.id });
   return true;
 }
 
 export default {
-  // every 15 minutes (see wrangler.jsonc): are all pages still ours, also when nobody is logged in?
-  async scheduled(event, env, ctx) { ctx.waitUntil(checkAll(env, { now: true })); },
+  // see wrangler.jsonc. Every 15 minutes: are all pages still ours, also when nobody is logged in? Every 5 minutes: payments and doors
+  async scheduled(event, env, ctx) { ctx.waitUntil(event.cron === "*/5 * * * *" ? watch(env) : checkAll(env, { now: true })); },
+  async fetch(request, env, ctx) {
+    const r = await app.fetch(request, env, ctx);
+    if (request.method === "POST" && ["/staff/checkin", "/staff/residents", "/staff/bunks", "/staff/connect", "/staff/adjust"].includes(new URL(request.url).pathname)) ctx.waitUntil(doorSync(env).catch(e => alarm(env, "doors", "Doors", e.message)));
+    return r;
+  }
+};
+const app = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
@@ -1811,7 +2048,7 @@ export default {
         if (pick && url.pathname !== "/staff/me") return json({ error: "Please log in again and choose your own password first." }, 403);
         if (url.pathname === "/staff/open" && request.method === "GET") {
           const page = PAGES.find(p => p.key === url.searchParams.get("page"));
-          const answer = { name: who.name, manager: who.manager, pages: menuOf(who.manager, who.pages) };
+          const answer = { name: who.name, manager: who.manager, pages: menuOf(who.manager, who.pages), ...(who.manager && { failures: (await (await store(env, { op: "failures", count: true })).json()).n }) };
           if (!page || !who.can(page.key)) return json({ ...answer, ok: false, why: "position" });
           const c = (await checkPages(env)).files.find(f => f.file === page.file.split("?")[0]);
           // the Admin page opens anyway, because that is where a page is checked and locked
@@ -2009,6 +2246,13 @@ export default {
             await note(env, who.name, "Added a Square Terminal");
             return all();
           }
+          if (b.action === "brivoDoors") {
+            const l = await link(env, "brivo"), group = clean(b.group, 20), close = clean(b.close, 5); if (!l) return json({ error: "Connect Brivo first." }, 400);
+            const info = JSON.parse(l.info || "{}");
+            if (group && !(info.groups ? info.groups.some(g => g.id === group) : /^\d+$/.test(group))) return json({ error: "Please choose the group for residents." }, 400);
+            if (close && !/^([01]\d|2[0-3]):[0-5]\d$/.test(close)) return json({ error: "Please check the time." }, 400);
+            await store(env, { op: "linkInfo", id: "brivo", info: JSON.stringify({ ...info, group, close }) }); await note(env, who.name, group ? "Set up the doors for residents" : "Turned off giving door access"); return all();
+          }
           if (b.action === "brivoStart") {
             const k = { key: word(b.key), client: word(b.client), secret: word(b.secret) };
             if (!k.key || !k.client || !k.secret) return json({ error: "Please paste all three Brivo keys." }, 400);
@@ -2027,7 +2271,8 @@ export default {
           const uuid = v => /^[0-9a-f-]{36}$/.test(v || "") ? v : "";
           const one = async id => { // the ID number stays here, except its last 4
             const g = await (await store(env, { op: "deskOne", guest: id })).json();
-            return g && { ...g, id_number: "…" + g.id_number.slice(-4), payments: g.payments.map(({ device, checkout, ...p }) => p) };
+            if (!g) return g; const set = await doorSet(env), { brivo, door, door_sent, door_group, door_again, door_tried, door_problem, door_invited, ...x } = g, w = set && doorWant({ ...g, has: !!g.bunk, since: g.bunk?.since, staff: g.bunk?.staff }, set);
+            return { ...x, paid_end: doorEnd(g, set), access: { set: !!set, asked: door, on: !!w?.on, busy: !!set && !!door && (w.on || !!brivo) && !door_problem && JSON.stringify(w) !== door_sent, problem: door_problem, mailed: door_invited }, id_number: "…" + g.id_number.slice(-4), payments: g.payments.map(({ device, checkout, ...p }) => p) };
           };
           if (request.method === "GET") {
             const id = url.searchParams.get("guest");
@@ -2037,11 +2282,14 @@ export default {
           }
           if (request.method !== "POST") return json({ error: "not found" }, 404);
           const b = (await request.json().catch(() => null)) || {}, guest = uuid(b.guest), ask = { op: "desk", action: b.action, guest, bunk: uuid(b.bunk), by: who.name };
+          if (b.action === "known") return json({ known: await (await store(env, { op: "known", number: clean(b.id_number, 40), name: personName(b.name), email: emailOf(b.email) || "" })).json() });
+          if (b.action === "doorRetry") { await store(env, { op: "doorSave", id: guest, set: { door_tried: null } }); await doorSync(env, guest); const g = await one(guest); return g ? json(g) : json({ error: "That person is no longer on the list." }, 404); }
+          ask.doors = !!await doorSet(env);
           if (["payCheck", "payCancel"].includes(b.action)) {
             let p; try { p = await runPayment(env, uuid(b.pay), b.action === "payCancel"); } catch (e) { return json({ error: e.message }, 502); }
             return p ? json(await one(p.guest)) : json({ error: "That payment is not there." }, 404);
           }
-          if (!guest || !["checkIn", "save", "pay", "move", "leave", "showId", "forget"].includes(b.action)) return json({ error: "unknown action" }, 400);
+          if (!guest || !["checkIn", "save", "pay", "move", "leave", "showId", "forget", "doorGive", "doorStop", "doorMail"].includes(b.action)) return json({ error: "unknown action" }, 400);
           if (["showId", "forget"].includes(b.action) && !who.manager) return json({ error: "Only the manager can do this." }, 403);
           if (b.action === "showId") {
             const g = await (await store(env, { op: "deskOne", guest })).json();
@@ -2054,6 +2302,7 @@ export default {
             if (!d.name) return json({ error: "Please type the full name." }, 400);
             if (d.phone === null) return json({ error: "Please check the phone number. It needs 10 digits." }, 400);
             if (d.email === null) return json({ error: "Please check the email address." }, 400);
+            if (!d.email && b.action === "checkIn") return json({ error: "Please type the email address. The door pass is sent there." }, 400);
             if (!d.id_type) return json({ error: "Please choose the kind of ID." }, 400);
             if (d.id_number && !/^[A-Z0-9][A-Z0-9 .\/-]{2,39}$/.test(d.id_number)) return json({ error: "Please check the ID number." }, 400);
             if (d.em_phone === null) return json({ error: "Please check the phone number of the emergency contact. It needs 10 digits." }, 400);
@@ -2089,6 +2338,22 @@ export default {
           if (request.method === "GET") return json({ ...await (await store(env, { op: "donor", do: "desk" })).json(), kinds: LEDGER, today: localDay(), square: !!await link(env, "square"), brevo: !!await link(env, "brevo"), preview: await donorTicket(env, "preview", "preview", 3600000), previewOwner: await donorTicket(env, "preview-owner", "preview", 3600000) });
           if (request.method !== "POST") return json({ error: "not found" }, 404);
           return donorDesk(env, (await request.json().catch(() => null)) || {}, who, json);
+        }
+        if (url.pathname === "/staff/notifications") {
+          if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
+          const b = request.method === "POST" ? (await request.json().catch(() => null)) || {} : {};
+          return json(await (await store(env, { op: "failures", seen: b.action === "seen", done: b.action === "done" ? clean(b.key, 200) : "" })).json());
+        }
+        if (url.pathname === "/staff/adjust") {
+          if (!who.can("adjust")) return no();
+          const list = async () => ({ ...await (await store(env, { op: "adjusts" })).json(), today: localDay() }); if (request.method === "GET") return json(await list());
+          const b = (await request.json().catch(() => null)) || {}, id = v => /^[0-9a-f-]{36}$/.test(v || "") ? v : "", n = Number(b.n), why = clean(b.why, 200);
+          if (!id(b.id) || !id(b.bunk) || !["time", "excuse", "staffOn", "staffOff", "staffGive"].includes(b.action)) return json({ error: "unknown action" }, 400);
+          if (why.length < 3) return json({ error: "Please type the reason." }, 400);
+          if (b.action === "time" && (!["day", "month"].includes(b.unit) || !Number.isInteger(n) || !n || Math.abs(n) > (b.unit === "day" ? 366 : 12))) return json({ error: "Please type how many: up to 366 days or 12 months." }, 400);
+          const name = personName(b.name); if (b.action === "staffGive" && !name) return json({ error: "Please type the name of the employee." }, 400);
+          const r = await store(env, { op: "adjust", action: b.action, id: b.id, bunk: b.bunk, since: b.since, was: String(b.was || ""), n, unit: b.unit, name, why, by: who.name }), d = await r.json(); if (!r.ok) return json(d, r.status);
+          if (d.what) await note(env, who.name, d.what); return json(await list());
         }
         if (url.pathname === "/staff/stays" && request.method === "GET") {
           if (!who.can("stays")) return no();
@@ -2297,6 +2562,7 @@ export default {
       }
       return json({ error: "not found" }, 404);
     } catch (e) {
+      console.log("failed", url.pathname, e.message); await alarm(env, "error:" + url.pathname.replace(/[0-9a-f-]{36}/g, "id"), "Service", `Something went wrong inside the service (${url.pathname.replace(/[0-9a-f-]{36}/g, "id")}): ${e.message}`);
       return json({ error: "Something went wrong. Please try again or call us." }, 500);
     }
   }

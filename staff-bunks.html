@@ -236,7 +236,7 @@
   const { $, esc, ago, call, fail } = Staff;
   const byPlace = list => [...new Set(list.map(b => b.place))].map(p => [p, list.filter(b => b.place === p)]);
   const head = (p, list) => p ? '<h3>' + esc(p) + '</h3>' : list.some(b => b.place) ? '<h3>No room or house</h3>' : '';
-  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.guest ? '<span class="when">' + (b.paid_until ? (b.paid_until <= Staff.today() ? 'Time is up: ' : 'Paid until ') + new Date(b.paid_until + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not paid') + '</span>' : '') + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
+  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.staff ? '<span class="when">Employee, not charged</span>' : b.guest ? '<span class="when">' + (b.paid_until ? (b.paid_until <= Staff.today() ? 'Time is up: ' : 'Paid until ') + new Date(b.paid_until + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not paid') + '</span>' : '') + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
   async function load() {
     const list = (await call('/staff/bunks')).bunks, free = list.filter(b => b.state === 'free'), n = s => list.filter(b => b.state === s).length;
     $('err').hidden = true; $('nFree').textContent = free.length; $('nAll').textContent = list.length;

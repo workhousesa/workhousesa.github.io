@@ -53,13 +53,13 @@
   // Log out below it. On phones and small windows a Menu button in a bar at the top slides the panel in.
   // It comes from the service: the pages this person's position has. Only our own staff pages can be in it.
   const S = {
-    en: { donors: 'Donors and owner', accounting: 'Accounting', stays: 'Check-ins and outs', jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', residents: 'Residents', bunks: 'Bunks', checkin: 'Check-in', bunkadmin: 'Bunks', remote: 'Remote', cameras: 'Cameras', connect: 'Connections', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu', open: 'Menu', close: 'Close', gadmin: 'Admin', gstaff: 'Staff pages',
+    en: { donors: 'Donors and owner', accounting: 'Accounting', alerts: 'Notifications', adjust: 'Adjustments', stays: 'Check-ins and outs', jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', residents: 'Residents', bunks: 'Bunks', checkin: 'Check-in', bunkadmin: 'Bunks', remote: 'Remote', cameras: 'Cameras', connect: 'Connections', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu', open: 'Menu', close: 'Close', gadmin: 'Admin', gstaff: 'Staff pages',
           schedule: 'Schedule', over: 'Overview', ajobs: 'Job board', groups: 'Jobs and positions', safe: 'Security' },
-    es: { donors: 'Donantes y dueño', accounting: 'Contabilidad', stays: 'Entradas y salidas', jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', residents: 'Residentes', bunks: 'Literas', checkin: 'Registro', bunkadmin: 'Literas', remote: 'Remoto', cameras: 'Cámaras', connect: 'Conexiones', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal', open: 'Menú', close: 'Cerrar', gadmin: 'Administración', gstaff: 'Páginas del personal',
+    es: { donors: 'Donantes y dueño', accounting: 'Contabilidad', alerts: 'Avisos', adjust: 'Ajustes', stays: 'Entradas y salidas', jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', residents: 'Residentes', bunks: 'Literas', checkin: 'Registro', bunkadmin: 'Literas', remote: 'Remoto', cameras: 'Cámaras', connect: 'Conexiones', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal', open: 'Menú', close: 'Cerrar', gadmin: 'Administración', gstaff: 'Páginas del personal',
           schedule: 'Horario', over: 'Resumen', ajobs: 'Bolsa de trabajo', groups: 'Trabajos y puestos', safe: 'Seguridad' }
   };
   const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['groups', 'groups'], ['safe', 'safe']]; // the parts of the Admin page
-  const MANAGE = ['admin', 'remote', 'donors', 'accounting', 'cameras', 'connect']; // pages listed under Admin, the others under Staff pages
+  const MANAGE = ['admin', 'alerts', 'adjust', 'remote', 'donors', 'accounting', 'cameras', 'connect']; // pages listed under Admin, the others under Staff pages
   function links() {
     let list = []; try { list = JSON.parse(kept('staffPages')) || []; } catch (e) {}
     const tab = location.hash.slice(5).split('/')[0], part = ADMIN.some(a => a[0] === tab) ? tab : 'over';
@@ -73,7 +73,7 @@
     const head = document.querySelector('header.top'), t = S[document.documentElement.lang === 'es' ? 'es' : 'en'], list = links();
     const old = head.querySelector('.snav'), was = old ? old.scrollTop : 0, now = list.find(l => l.on);
     const own = list.find(l => l.name === 'settings'); // stays in sight next to Log out
-    const link = l => '<a href="' + l.href + '"' + (l.on ? ' class="on" aria-current="page"' : '') + '>' + t[l.name] + '</a>';
+    const link = l => '<a href="' + l.href + '"' + (l.on ? ' class="on" aria-current="page"' : '') + '>' + t[l.name] + (l.name === 'alerts' && Number(kept('staffFailures')) ? '<b class="nbad">' + Number(kept('staffFailures')) + '</b>' : '') + '</a>';
     const group = (title, some) => some.length ? (title ? '<p class="sgroup">' + title + '</p>' : '') + some.map(link).join('') : '';
     const rest = list.filter(l => l !== own), admin = rest.filter(l => l.admin), daily = rest.filter(l => !l.admin);
     document.body.classList.add('staffpage');

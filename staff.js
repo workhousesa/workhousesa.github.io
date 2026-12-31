@@ -21,13 +21,14 @@
       } catch (e) { throw new Error('Could not reach the service. Check your connection and try again.'); }
       if (r.status === 401) { S.leave(); throw new Error('Please log in again.'); }
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+      if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong.'), { data: d });
       return d;
     },
     today: () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }), // YYYY-MM-DD in San Antonio
     // Whose paid time is up and has to pay again, and whose ends in the next 3 days. Used on Check-in and both Bunks pages.
     // list: people with a bunk {guest, name, number, place, paid_until, plan, waiting}. A press opens their payment on Check-in.
     due(box, list) {
+      list = list.filter(b => !b.staff); // employees are not charged
       const now = Date.parse(S.today()), left = b => b.paid_until ? Math.round((Date.parse(b.paid_until) - now) / 864e5) : -Infinity;
       const known = list.filter(b => b.guest).map(b => ({ ...b, left: left(b) })).sort((a, b) => a.left - b.left || a.number - b.number);
       const up = known.filter(b => b.left <= 0), soon = known.filter(b => b.left > 0 && b.left <= 3), loose = list.filter(b => !b.guest);
@@ -35,7 +36,7 @@
       const day = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
       const says = b => !b.paid_until ? 'Not paid yet' : b.left < 0 ? 'Ended ' + day(b.paid_until) + ', ' + (b.left === -1 ? '1 day ago' : -b.left + ' days ago') : b.left === 0 ? 'Ends today' : b.left === 1 ? 'Ends tomorrow' : 'Ends ' + day(b.paid_until);
       const plans = { night: 'Last paid by the day', week: 'Last paid by the week', month: 'Last paid by the month', other: 'Last paid another amount' };
-      const row = b => { const tag = pay ? 'a' : 'div'; return '<' + tag + (pay ? ' href="staff-checkin.html#' + S.esc(b.guest) + '"' : '') + '><b class="no">' + b.number + '</b><span class="man"><b>' + S.esc(b.name) + '</b><small>' + [b.place && S.esc(b.place), plans[b.plan]].filter(Boolean).join(', ') + '</small>' + (b.owes ? '<small class="owe">Fines to pay: ' + S.money(b.owes) + '</small>' : '') + '</span><span class="ends' + (b.left <= 0 ? ' over' : '') + '">' + (b.waiting ? 'Payment waiting' : says(b)) + '</span>' + (pay ? '<span class="act' + (b.left <= 0 ? '' : ' alt') + '">Take payment</span>' : '') + '</' + tag + '>'; };
+      const row = b => { const tag = pay ? 'a' : 'div'; return '<' + tag + (pay ? ' href="staff-checkin.html#' + S.esc(b.guest) + '"' : '') + '><b class="no">' + b.number + '</b><span class="man"><b>' + S.esc(b.name) + '</b><small>' + [b.place && S.esc(b.place), plans[b.plan] || (/^m\d+$/.test(b.plan) ? 'Last paid ' + b.plan.slice(1) + ' months' : '')].filter(Boolean).join(', ') + '</small>' + (b.owes ? '<small class="owe">Fines to pay: ' + S.money(b.owes) + '</small>' : '') + '</span><span class="ends' + (b.left <= 0 ? ' over' : '') + '">' + (b.waiting ? 'Payment waiting' : says(b)) + '</span>' + (pay ? '<span class="act' + (b.left <= 0 ? '' : ' alt') + '">Take payment</span>' : '') + '</' + tag + '>'; };
       const rows = l => '<div class="due">' + l.map(row).join('') + '</div>';
       box.innerHTML = '<h2>Time is up, needs to pay again <span class="count">' + up.length + '</span></h2>' + (up.length ? rows(up) : '<p class="none">Nobody. Everyone who checked in is paid up.</p>')
         + (soon.length ? '<h2>Ends in the next 3 days <span class="count">' + soon.length + '</span></h2>' + rows(soon) : '')

@@ -234,6 +234,10 @@
     </section>
     <section class="card svc" id="brivo"><h2>Brivo Access <span class="state"></span></h2><p class="secp">The doors.</p><div class="found"></div>
       <div class="bar-btns" hidden><button class="act alt" type="button" data-do="brivoCheck">Check again</button><button class="act no" type="button" data-do="brivoRemove">Disconnect</button></div>
+      <form id="doorsForm" hidden><h3>Door access for residents</h3><p class="secp">In Brivo, make a group that may open only the doors for residents, for example “Residents”, and choose it here. From then on everyone who checks in and pays gets a phone pass by email, and the door closes for them when the paid time ends.</p>
+        <label class="field"><span>Group in Brivo</span><select name="pick"></select><input type="text" name="typed" inputmode="numeric" maxlength="20" placeholder="Group number" autocomplete="off"></label>
+        <label class="field"><span>Paid time ends at</span><select name="ends"><option value="">The same time of day they first paid</option><option value="fixed">A fixed time for everyone</option></select></label><label class="field" id="closeAt" hidden><span>Fixed time</span><input type="time" name="close"></label>
+        <button class="act" type="submit">Save</button></form>
       <details><summary>Connect Brivo</summary>
         <ol><li>Get an <b>API key</b> from your Brivo dealer, or from <a href="https://developer.brivo.com/apps/mykeys" target="_blank" rel="noopener">developer.brivo.com</a>. Your account needs API access.</li><li>In <a href="https://access.brivo.com" target="_blank" rel="noopener">Brivo Access</a>, open Marketplace and press <b>Generate API Token</b>. Choose <b>3-Legged</b>, with the refresh token option if it is offered.</li><li>As the Redirect URI, paste: <code id="callback"></code></li><li>Open the application details and copy the Client ID and Client Secret.</li></ol>
         <form id="brivoForm"><label class="field"><span>API key</span><input type="password" name="key" required maxlength="1000" autocomplete="off" spellcheck="false"></label><label class="field"><span>Client ID</span><input type="text" name="client" required maxlength="1000" autocomplete="off" spellcheck="false"></label><label class="field"><span>Client Secret</span><input type="password" name="secret" required maxlength="1000" autocomplete="off" spellcheck="false"></label><button class="act" type="submit">Connect Brivo</button></form>
@@ -273,6 +277,8 @@
       $('termList').innerHTML = (sq.info.terminals || []).map(t => '<p>' + esc(t.name) + ' <button class="act no" type="button" data-term="' + esc(t.id) + '">Remove</button></p>').join('') || '<p class="none">None yet.</p>';
       const s = $('pairForm').elements.place, v = s.value; s.innerHTML = sq.info.places.filter(p => p.active).map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join(''); if (v) s.value = v;
     }
+    const df = $('doorsForm'), bi = d.brivo.info; df.hidden = !(d.brivo.saved && bi);
+    if (!df.hidden && !df.contains(document.activeElement)) { const F = df.elements; F.pick.hidden = !bi.groups; F.typed.hidden = !!bi.groups; if (bi.groups) F.pick.innerHTML = '<option value="">None: do not give door access</option>' + bi.groups.map(g => '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>').join(''); F.pick.value = F.typed.value = bi.group || ''; F.close.value = bi.close || ''; F.ends.value = bi.close ? 'fixed' : ''; $('closeAt').hidden = !bi.close; }
     if (was && d.brivo.saved && !d.brivo.problem && d.brivo.checked !== was.brivo.checked) { $('next').hidden = true; $('brivo').querySelector('details').open = false; }
     $('callback').textContent = d.callback; was = d;
   }
@@ -280,6 +286,8 @@
   $('squareForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { draw(await call('/staff/connect', { action: 'squareSave', token: f.elements.token.value })); f.reset(); $('square').querySelector('details').open = false; }); });
   $('brevoForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { draw(await call('/staff/connect', { action: 'brevoSave', key: f.elements.key.value })); f.reset(); $('brevo').querySelector('details').open = false; }); });
   $('fromForm').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => draw(await call('/staff/connect', { action: 'brevoSender', sender: e.target.elements.sender.value }))); });
+  $('doorsForm').elements.ends.addEventListener('change', e => { $('closeAt').hidden = !e.target.value; $('doorsForm').elements.close.required = !!e.target.value; });
+  $('doorsForm').addEventListener('submit', e => { e.preventDefault(); const F = e.target.elements; act(e.submitter, async () => { const d = await call('/staff/connect', { action: 'brivoDoors', group: F.pick.hidden ? F.typed.value.trim() : F.pick.value, close: F.ends.value ? F.close.value : '' }); document.activeElement.blur(); draw(d); }); });
   $('brivoForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target, F = f.elements; act(e.submitter, async () => {
     const d = await call('/staff/connect', { action: 'brivoStart', key: F.key.value, client: F.client.value, secret: F.secret.value });
     f.reset(); $('nextLink').href = d.url; $('next').hidden = false; $('nextLink').focus();
