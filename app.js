@@ -147,7 +147,7 @@
       + '<div class="sh-grip"></div><div class="sh-head"><b>' + t.menu + '</b><button type="button" class="sh-x" data-close aria-label="' + t.close + '">' + svg('close') + '</button></div>'
       + '<div class="sh-list">'
       + item('help', 'help.html', t.help2)
-      + item('donate', 'involved.html?why=donate#reach', t.donate2)
+      + item('donate', 'donate.html', t.donate2)
       + item('post', 'post-job.html', t.post2)
       + item('involved', 'involved.html', t.involved2)
       + item('mission', 'index.html#mission')

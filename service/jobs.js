@@ -38,6 +38,9 @@
 //   GET  /staff/donors                   manager: everything behind the donors' page;  POST /staff/donors {action} changes it, see donorDesk()
 //   GET  /staff/notifications            manager: what failed in the system, and what works again;  POST {action: seen | done, key}
 //   GET  /staff/give                     donations taken at the house;  POST {action: add {id, amount, name?, email?, method, device} | check | cancel, id}
+//   GET  /give/open                      for donate.html: can people give by card now, and are gifts tax deductible
+//   POST /give/start {amount, kind, name, company, email}   makes a payment page at Square: answers {id, url}. No card number ever comes here
+//   GET  /give/receipt?id                the receipt of one donation, for whoever has its long id
 //   GET  /give/back                      where the Square app returns to after a donation with the small reader. What it says is always checked with Square
 //   GET  /staff/adjust                   who has a bunk and until when it is paid;  POST {action: time | excuse | staffOn | staffOff | staffGive, why}
 //   GET  /staff/stays?q&from&to&show&skip  every check-in and check-out with its day and time; all=1 gives them all, to download
@@ -245,6 +248,7 @@ export class JobStore {
     if (!this.sql.exec("PRAGMA table_info(payments)").toArray().some(c => c.name === "fines")) this.sql.exec("ALTER TABLE payments ADD COLUMN fines INTEGER NOT NULL DEFAULT 0");
     // a donation is a payment too: plan gift, guest "gift:<id>", email for the thank-you, thanked when that went out
     if (!this.sql.exec("PRAGMA table_info(payments)").toArray().some(c => c.name === "thanked")) { this.sql.exec("ALTER TABLE payments ADD COLUMN email TEXT"); this.sql.exec("ALTER TABLE payments ADD COLUMN thanked INTEGER"); }
+    if (!this.sql.exec("PRAGMA table_info(payments)").toArray().some(c => c.name === "link")) { this.sql.exec("ALTER TABLE payments ADD COLUMN contact TEXT"); this.sql.exec("ALTER TABLE payments ADD COLUMN link TEXT"); } // contact: who gave for a company; link: Square's payment page (method online)
     // fine_types: the fines the manager made. fines: the ones people got, with the name and amount of that moment.
     // state: open (must be paid with or before the next rent) | paid | removed. payment is the one that pays it, also while that one is waiting
     this.sql.exec("CREATE TABLE IF NOT EXISTS fine_types (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, cents INTEGER NOT NULL)");
@@ -740,7 +744,7 @@ export class JobStore {
     if (op === "adjust") { const r = this.adjust(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "adjusts") return Response.json({ bunks: this.sql.exec("SELECT b.id, b.number, b.place, b.name, b.state, b.since, b.guest, (b.staff_since = b.since) AS staff, g.paid_until FROM bunks b LEFT JOIN guests g ON g.id = b.guest WHERE b.state != 'out' ORDER BY b.place, b.number").toArray(), past: this.sql.exec("SELECT * FROM adjusts ORDER BY created DESC LIMIT 100").toArray() });
     if (op === "known") return Response.json(this.known(a.number, a.name, a.email));
-    if (op === "doorList") return Response.json({ guests: this.sql.exec("SELECT g.*, b.id AS has, b.since, (b.staff_since = b.since) AS staff FROM guests g LEFT JOIN bunks b ON b.guest = g.id WHERE (g.door IS NOT NULL OR g.brivo IS NOT NULL)" + (a.guest ? " AND g.id = ?" : ""), ...(a.guest ? [a.guest] : [])).toArray(), gone: a.guest ? [] : this.sql.exec("SELECT * FROM door_gone LIMIT 5").toArray(), waiting: a.guest ? [] : this.sql.exec("SELECT id FROM payments WHERE status = 'waiting' ORDER BY created LIMIT 20").toArray() });
+    if (op === "doorList") return Response.json({ guests: this.sql.exec("SELECT g.*, b.id AS has, b.since, (b.staff_since = b.since) AS staff FROM guests g LEFT JOIN bunks b ON b.guest = g.id WHERE (g.door IS NOT NULL OR g.brivo IS NOT NULL)" + (a.guest ? " AND g.id = ?" : ""), ...(a.guest ? [a.guest] : [])).toArray(), gone: a.guest ? [] : this.sql.exec("SELECT * FROM door_gone LIMIT 5").toArray(), waiting: a.guest ? [] : this.sql.exec("SELECT id FROM payments WHERE status = 'waiting' AND method != 'online' ORDER BY created LIMIT 20").toArray().concat(this.sql.exec("SELECT id FROM payments WHERE status = 'waiting' AND method = 'online' ORDER BY RANDOM() LIMIT 8").toArray()) });
     if (op === "doorSave") {
       const cols = ["brivo", "door_sent", "door_group", "door_invited", "door_again", "door_problem", "door_tried"].filter(c => c in a.set);
       this.sql.exec(`UPDATE guests SET ${cols.map(c => c + " = ?").join(", ")} WHERE id = ?`, ...cols.map(c => a.set[c]), a.id); return Response.json({ ok: true });
@@ -809,12 +813,14 @@ export class JobStore {
     if (op === "mailed") { this.sql.exec("UPDATE guests SET mailed = ?, mailed_by = ? WHERE id = ?", Date.now(), a.by, a.guest); return Response.json({ ok: true }); }
     if (op === "giftAdd") {
       const old = this.sql.exec("SELECT id FROM payments WHERE id = ?", a.id).toArray()[0];
-      if (!old) this.sql.exec("INSERT INTO payments (id, guest, name, plan, cents, method, status, device, team, by_name, created, email) VALUES (?, ?, ?, 'gift', ?, ?, 'waiting', ?, ?, ?, ?, ?)", a.id, "gift:" + a.id, a.name, a.cents, a.method, a.device, a.team || null, a.by, Date.now(), a.email || null);
+      if (!old) this.sql.exec("INSERT INTO payments (id, guest, name, plan, cents, method, status, device, team, by_name, created, email, contact) VALUES (?, ?, ?, 'gift', ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)", a.id, "gift:" + a.id, a.name, a.cents, a.method, a.device, a.team || null, a.by, Date.now(), a.email || null, a.contact || null);
       return Response.json({ ok: true, again: !!old });
     }
-    if (op === "gifts") return Response.json({ list: this.sql.exec("SELECT id, name, email, cents, method, status, problem, by_name, created, done, thanked, device FROM payments WHERE plan = 'gift' ORDER BY created DESC LIMIT 100").toArray(), month: this.sql.exec("SELECT COUNT(*) AS n, COALESCE(SUM(cents), 0) AS cents FROM payments WHERE plan = 'gift' AND status = 'paid' AND done >= ?", a.from).one() });
-    if (op === "giftThanks") return Response.json(this.sql.exec("SELECT id, name, email, cents, done FROM payments WHERE plan = 'gift' AND status = 'paid' AND email != '' AND thanked IS NULL AND done > ? LIMIT 10", Date.now() - 3 * DAY).toArray());
+    if (op === "gifts") return Response.json({ list: this.sql.exec("SELECT id, name, email, cents, method, status, problem, by_name, created, done, thanked, device FROM payments WHERE plan = 'gift' AND (method != 'online' OR status = 'paid') ORDER BY created DESC LIMIT 100").toArray(), month: this.sql.exec("SELECT COUNT(*) AS n, COALESCE(SUM(cents), 0) AS cents FROM payments WHERE plan = 'gift' AND status = 'paid' AND done >= ?", a.from).one() });
+    if (op === "giftThanks") return Response.json(this.sql.exec("SELECT * FROM payments WHERE plan = 'gift' AND status = 'paid' AND email != '' AND thanked IS NULL AND done > ? LIMIT 10", Date.now() - 3 * DAY).toArray());
     if (op === "giftThanked") { const free = this.sql.exec("SELECT id FROM payments WHERE id = ? AND thanked IS NULL", a.id).toArray().length > 0; if (free) this.sql.exec("UPDATE payments SET thanked = ? WHERE id = ?", Date.now(), a.id); return Response.json({ free }); }
+    if (op === "giftLink") { this.sql.exec("UPDATE payments SET checkout = ?, link = ? WHERE id = ?", a.order, a.link, a.id); return Response.json({ ok: true }); }
+    if (op === "giftTo") { this.sql.exec("UPDATE payments SET email = ?, name = ?, thanked = ? WHERE id = ? AND plan = 'gift'", a.email, a.name, Date.now(), a.id); return Response.json({ ok: true }); }
     if (op === "receiptUsed") return Response.json({ used: this.sql.exec("SELECT id FROM payments WHERE receipt = ? AND id != ?", a.receipt, a.id).toArray().length > 0 });
     if (op === "payment") return Response.json(this.sql.exec("SELECT * FROM payments WHERE id = ?", a.id).toArray()[0] || null);
     if (op === "paySent") { this.sql.exec("UPDATE payments SET checkout = ? WHERE id = ?", a.checkout, a.id); return Response.json({ ok: true }); }
@@ -1147,7 +1153,7 @@ async function checkPages(env, { now, lock, by } = {}) {
 
 // The same for the pages visitors see. These are never closed, but the manager gets a warning and a text message.
 // seen can also be "moved" (our address sends people somewhere else) or "gone"; those can never be locked
-const OPEN = { "index.html": ["official.css", "app.js"], "help.html": ["official.css", "app.js", "updates.js"], "jobs.html": ["official.css", "api.js", "app.js", "jobs.js"], "post-job.html": ["official.css", "api.js", "app.js"],
+const OPEN = { "donate.html": ["official.css", "api.js", "app.js"], "index.html": ["official.css", "app.js"], "help.html": ["official.css", "app.js", "updates.js"], "jobs.html": ["official.css", "api.js", "app.js", "jobs.js"], "post-job.html": ["official.css", "api.js", "app.js"],
   "involved.html": ["official.css", "app.js"], "policies.html": ["official.css", "app.js"], "donors.html": ["house.css", "api.js", "house.js"], "owner.html": ["house.css", "api.js", "house.js"] };
 async function checkOpen(env, { now, lock, by } = {}) {
   const read = async () => Object.fromEntries((await (await store(env, { op: "locks" })).json()).map(l => [l.file, l])), names = Object.keys(OPEN);
@@ -1225,7 +1231,7 @@ async function ask(name, url, init) {
   try { r = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(10000) }); } catch (e) { throw new Error(name + " did not answer. Please try again in a moment."); }
   return { status: r.status, ok: r.ok, data: await r.json().catch(() => ({})) };
 }
-const square = (env, token, path, body, method = "POST") => ask("Square", (env.SQUARE_API || "https://connect.squareup.com") + path, { ...(body && { method, body: JSON.stringify(body) }),
+const square = (env, token, path, body, method = "POST") => ask("Square", (env.SQUARE_API || "https://connect.squareup.com") + path, { ...((body || method === "DELETE") && { method }), ...(body && { body: JSON.stringify(body) }),
   headers: { Authorization: "Bearer " + token, "Square-Version": "2026-12-16", ...(body && { "Content-Type": "application/json" }) } });
 const squareSaid = r => clean(r.data.errors?.[0]?.detail, 200) || "Square answered with error " + r.status + ".";
 // what this Square token can see: the business locations and the Square Terminals
@@ -1484,6 +1490,11 @@ async function donorDesk(env, b, who, json) {
     const page = pageOf(d), problem = await mailDonors(env, [d], d.role === "owner" ? { subject: "Your Work House dashboard", ...letter([`Hello ${d.name},`, "Your dashboard shows the house right now: revenue by week, money in and out, bunks, daily reports, incidents and repairs.", `User name: ${d.email}\nPasscode: ${f.password}`, "It shows full reports with names, so please keep this login to yourself."], page, "Open my dashboard") } : { subject: "Your private look inside The Work House", ...letter([`Hello ${d.name},`, "Thank you for standing with The Work House. We made a private page for you, with our real numbers: how many men sleep here tonight, the money that comes in and goes out, what the building costs and which repairs it still needs.", `User name: ${d.email}\nPasscode: ${f.password}`, "Please keep this login to yourself."], page, "Open my page") });
     if (!problem) await store(env, { op: "donor", do: "mailed", id: d.id });
     return json({ ok: true, name: d.name, email: d.email, problem, ...(problem && { passcode: f.password, link: page }) });
+  }
+  if (b.action === "taxSave") {
+    const legal = clean(b.legal, 100), n = String(b.ein || "").replace(/\D/g, ""), ok = !!b.ok; if (!legal) return bad("Please type the legal name.");
+    if ((ok || b.ein) && n.length !== 9) return bad("Please check the tax ID (EIN). It has 9 digits, like 12-3456789.");
+    await store(env, { op: "linkSave", id: "taxinfo", keys: "-", info: JSON.stringify({ legal, ein: n && n.slice(0, 2) + "-" + n.slice(2), ok }), problem: "" }); await note(env, who.name, ok ? `Receipts for donations now say 501(c)(3), EIN ${n.slice(0, 2)}-${n.slice(2)}` : "Receipts for donations say nothing about taxes"); return done();
   }
   if (b.action === "ledgerAdd") {
     const kind = b.kind === "in" ? "in" : "out", c = cents(b.amount), what = clean(b.what, 100);
@@ -1867,6 +1878,7 @@ function readerLinks(p, app, back) {
 }
 async function readerPaid(env, token, p, cancel) {
   const code = giftCode(p.id), get = path => square(env, token, path), again = r => { if (!r.ok && r.status !== 404) throw new Error("Square did not answer clearly: " + squareSaid(r)); return r; };
+  if (p.method === "online" && !p.checkout) return (cancel || p.created < Date.now() - 3600000) && await store(env, { op: "paySettle", id: p.id, status: "cancelled", problem: "Not paid." }), (await store(env, { op: "payment", id: p.id })).json();
   let o = p.checkout && again(await get("/v2/orders/" + encodeURIComponent(p.checkout))).data.order;
   if (!o) {
     const r = again(await square(env, token, "/v2/orders/search", { location_ids: [p.device], limit: 200, query: { filter: { date_time_filter: { created_at: { start_at: new Date(p.created - 60000).toISOString(), end_at: new Date(Date.now() + 60000).toISOString() } } }, sort: { sort_field: "CREATED_AT", sort_order: "ASC" } } }));
@@ -1876,18 +1888,32 @@ async function readerPaid(env, token, p, cancel) {
   if (pay?.status === "COMPLETED") {
     if (o.location_id !== p.device || Date.parse(o.created_at) < p.created - 5 * 60000 || (await (await store(env, { op: "receiptUsed", id: p.id, receipt: pid })).json()).used) throw new Error("The sale the Square app named is not this donation. Please look in Square.");
     if ((o.total_money?.amount || 0) - (o.total_tip_money?.amount || 0) !== p.cents) throw new Error("Square reports a different amount. Please look at it in Square before you go on.");
-    if ((await (await store(env, { op: "paySettle", id: p.id, status: "paid", receipt: pid })).json()).ok) await note(env, p.by_name, `${p.name} gave ${dollars(p.cents)} by card on the Square Reader`);
+    if ((await (await store(env, { op: "paySettle", id: p.id, status: "paid", receipt: pid })).json()).ok) await note(env, p.by_name, `${p.name} gave ${dollars(p.cents)} ${p.method === "online" ? "on the website" : "by card on the Square Reader"}`);
+  } else if (!pay && p.method === "online") { // the payment page closes after a day, so it can never be paid unseen
+    if (p.created < Date.now() - 26 * 3600000) { const r = await square(env, token, "/v2/online-checkout/payment-links/" + encodeURIComponent(p.link), null, "DELETE"); again(r); await store(env, { op: "paySettle", id: p.id, status: "cancelled", problem: "Not paid." }); }
   } else if (!pay && (cancel || p.created < Date.now() - 26 * 3600000)) await store(env, { op: "paySettle", id: p.id, status: "cancelled", problem: cancel ? "Cancelled." : "Square never reported this one as paid." });
   return (await store(env, { op: "payment", id: p.id })).json();
 }
-// a thank-you by email for every paid donation with an address, once
+// The receipt. It only speaks of taxes when the manager has filled in the tax ID and confirmed that the house is a 501(c)(3)
+const taxInfo = async env => { const t = JSON.parse((await link(env, "taxinfo"))?.info || "{}"); return { legal: t.legal || "The Work House of San Antonio", ein: t.ein || "", ok: !!(t.ok && t.ein) }; };
+async function receiptOf(env, p) {
+  const t = await taxInfo(env);
+  return { no: houseDay(p.done).slice(0, 4) + "-" + p.id.slice(0, 8).toUpperCase(), name: p.name, contact: p.contact || "", cents: p.cents, day: houseDay(p.done), how: { online: "Card, on our website", reader: "Card", terminal: "Card", cash: "Cash" }[p.method] || "Card", ...t, address: "1000 Fredericksburg Rd, San Antonio, TX 78201" };
+}
+async function sendReceipt(env, p) {
+  const r = await receiptOf(env, p), on = lang => new Date(p.done).toLocaleDateString(lang, { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" });
+  return mailDonors(env, [{ email: p.email, name: p.contact || p.name }], { subject: `${r.ok ? "Your donation receipt for taxes" : "Your donation receipt"}, The Work House`, ...letter([`Dear ${p.contact || p.name},`, `Thank you for your gift. It helps keep the beds safe, clean and affordable for working men in San Antonio.`,
+    `DONATION RECEIPT\nReceipt number: ${r.no}\nReceived from: ${r.name}\nAmount: ${dollars(r.cents)}\nDate received: ${on("en-US")}\nPaid by: ${r.how}\nReceived by: ${r.legal}, ${r.address}${r.ein ? `\nTax ID (EIN): ${r.ein}` : ""}`,
+    r.ok ? `${r.legal} is a tax-exempt organization under section 501(c)(3) of the Internal Revenue Code. No goods or services were provided in exchange for this gift. Please keep this receipt for your tax records.` : "This receipt shows what you gave. It does not say that the gift can be deducted from your taxes.",
+    `Gracias por su donación de ${dollars(r.cents)}, recibida el ${on("es-US")}.${r.ok ? " Guarde este recibo para sus impuestos." : ""}`], env.SITE + "donate.html?receipt=" + p.id, "See and print the receipt") });
+}
+// a receipt by email for every paid donation with an address, once
 async function thankGifts(env) {
   const list = await (await store(env, { op: "giftThanks" })).json(); if (!list.length || !JSON.parse((await link(env, "brevo"))?.info || "{}").sender) return;
   for (const g of list) {
     if (!(await (await store(env, { op: "giftThanked", id: g.id })).json()).free) continue;
-    const on = lang => new Date(g.done).toLocaleDateString(lang, { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" });
-    const no = await mailDonors(env, [g], { subject: "Thank you from The Work House", ...letter([`Dear ${g.name},`, `Thank you. We received your gift of ${dollars(g.cents)} on ${on("en-US")}.`, "It helps keep the beds safe, clean and affordable for working men in San Antonio.", `Gracias. Recibimos su donación de ${dollars(g.cents)} el ${on("es-US")}.`], env.SITE, "Visit our website") });
-    await alarm(env, "thanks:" + g.id, "Donations", no && `The thank-you to ${g.name} may not have gone out: ${no}`);
+    const no = await sendReceipt(env, g);
+    await alarm(env, "thanks:" + g.id, "Donations", no && `The receipt for ${g.name} may not have gone out: ${no}`);
   }
 }
 // Card payments on a Square Terminal, and cash, which Square also keeps the books of. The payment's own id goes along, so asking Square twice never charges twice.
@@ -1902,7 +1928,7 @@ async function askPayment(env, id, cancel) {
   const l = await link(env, "square"), k = l && await unlock(env, l.keys);
   if (!l && cancel) { await store(env, { op: "paySettle", id, status: "cancelled", problem: "Square was disconnected. Look in Square whether this was paid." }); return (await store(env, { op: "payment", id })).json(); }
   if (!k) throw new Error(l ? AGAIN : "Square is not connected. The manager can connect it on the Connections page.");
-  if (p.method === "reader") return readerPaid(env, k.token, p, cancel);
+  if (p.method === "reader" || p.method === "online") return readerPaid(env, k.token, p, cancel);
   const about = p.plan === "gift" ? "Donation, The Work House" : "The Work House, " + (p.plan === "fines" ? "fines" : (PRICES[p.plan]?.name || "stay") + (p.fines ? " and fines" : "")), money = { amount: p.cents, currency: "USD" };
   if (p.method === "cash") {
     const r = await square(env, k.token, "/v2/payments", { source_id: "CASH", idempotency_key: p.id, amount_money: money, cash_details: { buyer_supplied_money: money }, location_id: p.device, reference_id: p.id, note: about, ...(p.team && { team_member_id: p.team }) });
@@ -2019,7 +2045,7 @@ export default {
   async fetch(request, env, ctx) {
     const r = await app.fetch(request, env, ctx);
     if (request.method === "POST" && ["/staff/checkin", "/staff/residents", "/staff/bunks", "/staff/connect", "/staff/adjust"].includes(new URL(request.url).pathname)) ctx.waitUntil(doorSync(env).catch(e => alarm(env, "doors", "Doors", e.message)));
-    if ((request.method === "POST" && new URL(request.url).pathname === "/staff/give") || new URL(request.url).pathname === "/give/back") ctx.waitUntil(thankGifts(env).catch(e => alarm(env, "gifts", "Donations", e.message)));
+    if ((request.method === "POST" && new URL(request.url).pathname === "/staff/give") || ["/give/back", "/give/receipt"].includes(new URL(request.url).pathname)) ctx.waitUntil(thankGifts(env).catch(e => alarm(env, "gifts", "Donations", e.message)));
     return r;
   }
 };
@@ -2111,6 +2137,32 @@ const app = {
           { status: said ? 400 : 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } });
       }
 
+      if (url.pathname === "/give/open" && request.method === "GET") {
+        const sq = JSON.parse((await link(env, "square"))?.info || "{}"), t = await taxInfo(env); return json({ open: (sq.places || []).some(p => p.active), tax: t.ok ? { legal: t.legal, ein: t.ein } : null });
+      }
+      if (url.pathname === "/give/start" && request.method === "POST") {
+        const b = (await request.json().catch(() => null)) || {}, firm = b.kind === "company", person = personName(b.name), company = clean(b.company, 80), email = emailOf(b.email), typed = String(b.amount ?? "").trim(), cents = /^\d{1,5}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : 0;
+        if (cents < 500 || cents > 2500000) return json({ error: "Please choose an amount from $5 to $25,000. For a larger gift, please call us.", say: "amount" }, 400);
+        if (!person || (firm && !company)) return json({ error: "Please type the name for the receipt.", say: "name" }, 400);
+        if (!email) return json({ error: "Please check the email address. The receipt is sent there.", say: "email" }, 400);
+        if (await limited("start:" + ip, 10, 3600000) || await limited("start:all", 400, DAY)) return json({ error: "Too many tries. Please wait a little, or call us.", say: "wait" }, 429);
+        const l = await link(env, "square"), k = l && await unlock(env, l.keys), place = JSON.parse(l?.info || "{}").places?.find(p => p.active), id = crypto.randomUUID(), closed = { error: "Giving by card does not work right now. Please try again later, or call us at (210) 836-7736.", say: "closed" };
+        if (!k || !place) return json(closed, 503);
+        await store(env, { op: "giftAdd", id, name: firm ? company : person, contact: firm ? person : "", email, cents, method: "online", device: place.id, by: "Website" });
+        let r, no = ""; try {
+          r = await square(env, k.token, "/v2/online-checkout/payment-links", { idempotency_key: id, quick_pay: { name: "Donation to The Work House of San Antonio", price_money: { amount: cents, currency: "USD" }, location_id: place.id }, checkout_options: { redirect_url: env.SITE + "donate.html?receipt=" + id, ask_for_shipping_address: false }, pre_populated_data: { buyer_email: email }, payment_note: "Donation on the website " + giftCode(id) });
+          if (!r.ok || !r.data.payment_link?.url) no = squareSaid(r); } catch (e) { no = e.message; }
+        await alarm(env, "online", "Donations", no && "Someone could not give on the website: " + no);
+        if (no) { await store(env, { op: "paySettle", id, status: "cancelled", problem: "Square gave no payment page." }); return json(closed, 502); }
+        await store(env, { op: "giftLink", id, order: r.data.payment_link.order_id, link: r.data.payment_link.id });
+        return json({ id, url: r.data.payment_link.long_url || r.data.payment_link.url });
+      }
+      if (url.pathname === "/give/receipt" && request.method === "GET") {
+        const id = url.searchParams.get("id") || ""; if (await limited("receipt:" + ip, 200, 3600000)) return json({ error: "Too many tries. Please wait a little.", say: "wait" }, 429);
+        let p = /^[0-9a-f-]{36}$/.test(id) ? await (await store(env, { op: "payment", id })).json() : null; if (!p || p.plan !== "gift") return json({ error: "This receipt was not found.", say: "none" }, 404);
+        if (p.status === "waiting" && p.method === "online") try { p = await runPayment(env, id) || p; } catch (e) {}
+        return json(p.status === "paid" ? { status: "paid", receipt: await receiptOf(env, p), mailed: !!p.email && !!JSON.parse((await link(env, "brevo"))?.info || "{}").sender } : { status: p.status });
+      }
       if (url.pathname === "/give/back" && request.method === "GET") {
         const q = n => url.searchParams.get("com.squareup.pos." + n) || ""; let d = {}; try { d = JSON.parse(url.searchParams.get("data") || "{}") || {}; } catch (e) {}
         const id = String(d.state || q("REQUEST_METADATA")), sale = clean(String(d.transaction_id || q("SERVER_TRANSACTION_ID")), 100), code = clean(String(d.error_code || q("ERROR_CODE")), 80).replace("com.squareup.pos.", "").toLowerCase();
@@ -2456,7 +2508,7 @@ const app = {
         }
         if (url.pathname === "/staff/donors") {
           if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
-          if (request.method === "GET") return json({ ...await (await store(env, { op: "donor", do: "desk" })).json(), kinds: LEDGER, today: localDay(), square: !!await link(env, "square"), brevo: !!await link(env, "brevo"), preview: await donorTicket(env, "preview", "preview", 3600000), previewOwner: await donorTicket(env, "preview-owner", "preview", 3600000) });
+          if (request.method === "GET") return json({ ...await (await store(env, { op: "donor", do: "desk" })).json(), kinds: LEDGER, tax: await taxInfo(env), today: localDay(), square: !!await link(env, "square"), brevo: !!await link(env, "brevo"), preview: await donorTicket(env, "preview", "preview", 3600000), previewOwner: await donorTicket(env, "preview-owner", "preview", 3600000) });
           if (request.method !== "POST") return json({ error: "not found" }, 404);
           return donorDesk(env, (await request.json().catch(() => null)) || {}, who, json);
         }
@@ -2478,6 +2530,11 @@ const app = {
             if (b.method === "reader" && !sq.app) return json({ error: "The Square Reader is not set up yet. The manager can do that on the Connections page." }, 400);
             if (!(b.method === "terminal" ? sq.terminals || [] : places).some(x => x.id === b.device)) return json({ error: "Please choose how the person gives." }, 400);
             await store(env, { op: "giftAdd", id, name: personName(b.name) || "A friend of the house", email, cents, method: b.method, device: b.device, team: who.square, by: who.name }); if (b.method === "reader") return json(await list());
+          } else if (b.action === "receipt") {
+            const p = await (await store(env, { op: "payment", id })).json(), email = emailOf(b.email); if (!p || p.plan !== "gift" || p.status !== "paid") return json({ error: "That donation is not there." }, 404);
+            if (!email) return json({ error: "Please check the email address." }, 400);
+            p.name = personName(b.name) || p.name; p.email = email; await store(env, { op: "giftTo", id, email, name: p.name });
+            const no = await sendReceipt(env, p); if (!no) await note(env, who.name, `Emailed the receipt for ${dollars(p.cents)} to ${p.name}`); return json(await list(no));
           } else if (!["check", "cancel"].includes(b.action)) return json({ error: "unknown action" }, 400);
           const p = await (await store(env, { op: "payment", id })).json(); if (!p || p.plan !== "gift") return json({ error: "That donation is not there." }, 404);
           let problem = ""; try { await runPayment(env, id, b.action === "cancel"); } catch (e) { problem = e.message; } return json(await list(problem));

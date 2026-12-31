@@ -206,7 +206,7 @@
       <a href="involved.html" data-i18n="m4">Get Involved</a>
     </nav>
     <div class="top-actions">
-      <a class="btn small donate" href="involved.html?why=donate#reach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
+      <a class="btn small donate" href="donate.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
     </div>
   </div>
 </header>
@@ -220,6 +220,8 @@
     <h2>Give someone a login</h2>
     <form class="card fl" data-form="add"><label class="field"><span>Name</span><input name="name" maxlength="60" required autocomplete="off"></label><label class="field"><span>Email (this is their user name)</span><input name="email" type="email" maxlength="120" required autocomplete="off"></label><label class="field"><span>What they may see</span><select name="role"><option value="donor">Donor: the donors' page</option><option value="owner">Owner: everything, with reports and names</option></select></label><button class="act" type="submit">Email them a login</button></form>
     <div id="donors" class="dl"></div>
+    <h2>Receipts for donations</h2>
+    <form class="card fl" data-form="taxSave"><p class="secp" style="flex:1 1 100%;margin:0">Everyone who gives gets a receipt by email. It counts as a receipt for taxes only when The Work House is a 501(c)(3) with a tax ID. If you are not sure, leave the box empty: then the receipt says nothing can be promised about taxes.</p><label class="field"><span>Legal name, as on your IRS letter</span><input name="legal" maxlength="100" required autocomplete="off"></label><label class="field"><span>Tax ID (EIN)</span><input name="ein" maxlength="12" inputmode="numeric" placeholder="12-3456789" autocomplete="off"></label><label class="tick"><input type="checkbox" name="ok"> We have the IRS letter that says we are a 501(c)(3)</label><button class="act" type="submit">Save</button></form>
     <h2>Repairs needed</h2>
     <details class="old" id="repBox"><summary>Add a repair</summary><form class="card fl" data-form="repairSave"><label class="field w"><span>What needs repair</span><input name="title" maxlength="80" required placeholder="Roof over the east hall"></label><label class="field"><span>It costs about ($)</span><input name="cost" type="number" min="1" step="0.01" inputmode="decimal" required></label><label class="field"><span>Already have for it ($)</span><input name="have" type="number" min="0" step="0.01" inputmode="decimal" value="0"></label><label class="field"><span>How it stands</span><select name="state"><option value="needed">Needed</option><option value="working">Being repaired now</option><option value="done">Fixed</option></select></label><label class="field w"><span>Why it matters (donors read this)</span><textarea name="about" rows="3" maxlength="600"></textarea></label><label class="tick"><input type="checkbox" name="urgent"> Urgent</label><button class="act" type="submit">Save repair</button><button class="act alt" type="reset">Cancel</button></form></details>
     <div id="repairs" class="dl"></div>
@@ -254,6 +256,7 @@
     list('repairs', D.repairs.map(r => row(r.id, esc(r.title), ({ needed: r.urgent ? 'Urgent' : 'Needed', working: 'Being repaired now', done: 'Fixed' })[r.state] + ', ' + money(r.have) + ' of ' + money(r.cost), '', b('edit', 'Change') + b('repairRemove', 'Remove', 'no'))), 'No repairs on the list.');
     list('ledger', D.ledger.map(l => row(l.id, esc(l.what), day(l.day) + ', ' + esc(l.cat), (l.kind === 'in' ? '+' : '-') + money(l.cents), /:/.test(l.id) ? '<a class="act alt" href="staff-accounting.html#payroll">In Accounting</a>' : b('ledgerRemove', 'Remove', 'no'))), 'Nothing written down yet.');
     list('updates', D.updates.map(u => row(u.id, esc(u.title), day(u.day) + (u.mailed ? ', emailed ' + ago(u.mailed) : ''), '', (u.mailed ? '' : b('tell', 'Email it to all donors')) + b('updateRemove', 'Remove', 'no'))), 'No updates yet.');
+    const T = forms.taxSave; if (!T.contains(document.activeElement)) { T.elements.legal.value = D.tax.legal; T.elements.ein.value = D.tax.ein; T.elements.ok.checked = D.tax.ok; }
     kinds(); const F = forms.ledgerAdd.elements; if (!F.day.value) F.day.value = D.today; F.day.max = D.today;
   }
   const load = async () => { D = await call('/staff/donors'); draw(); };
@@ -261,11 +264,11 @@
   const login = d => said(d.problem ? d.problem + ' Give ' + d.name + ' this login yourself, it is shown only once. Page: ' + d.link + '  User name: ' + d.email + '  Passcode: ' + d.passcode : 'The login is on its way to ' + d.email + '.');
   async function act(el, fn) { $('err').hidden = $('ok').hidden = true; if (el) el.disabled = true; try { await fn(); } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center', behavior: 'instant' }); } if (el) el.disabled = false; }
   for (const [name, f] of Object.entries(forms)) f.addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => {
-    const x = Object.fromEntries(new FormData(f)); if (f.elements.urgent) x.urgent = f.elements.urgent.checked;
+    const x = Object.fromEntries(new FormData(f)); if (f.elements.urgent) x.urgent = f.elements.urgent.checked; if (f.elements.ok) x.ok = f.elements.ok.checked;
     const d = await call('/staff/donors', { ...x, action: name, id: ids[name] }), keep = name === 'ledgerAdd' ? { kind: x.kind, day: x.day, cat: x.cat } : {};
     f.reset(); if (ids[name]) fresh(name); if (name === 'repairSave') $('repBox').open = false;
     if (keep.kind) { f.elements.kind.value = keep.kind; f.elements.day.value = keep.day; kinds(); f.elements.cat.value = keep.cat; }
-    await load(); if (name === 'add') login(d);
+    await load(); if (name === 'add') login(d); if (name === 'taxSave') said('Saved. ' + (x.ok ? 'Receipts now count for taxes.' : 'Receipts say nothing is promised about taxes.'));
   }); });
   forms.ledgerAdd.elements.kind.addEventListener('change', kinds);
   forms.repairSave.addEventListener('reset', () => { fresh('repairSave'); $('repBox').open = false; $('repBox').querySelector('summary').textContent = 'Add a repair'; });

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="app/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Work House">
+<title>Donate · The Work House of San Antonio</title>
+<meta name="description" content="Give by card to The Work House of San Antonio, as a person or a company. You get a receipt by email.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Donate to The Work House of San Antonio">
+<meta property="og:description" content="Give by card, as a person or a company. We receive zero government assistance, so every gift helps keep a man housed.">
+<meta name="theme-color" content="#162e51">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700;900&family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1d2327; --muted: #5b6670; --paper: #fbf5ec; --card: #fff;
+    --brand: #1f4e5f; --accent: #e0892b; --line: #efe3d2; --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--paper); line-height: 1.55; }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header.top { position: sticky; top: 0; z-index: 10; background: var(--brand); color: #fff; }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; }
+  .logo { font-weight: 800; font-size: 1.2rem; text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .logo svg { width: 28px; height: 28px; }
+  .logo-sub { font-weight: 600; opacity: .8; font-size: .85rem; }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .lang { font-family: inherit; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 6px 12px; font-size: .9rem; cursor: pointer; text-decoration: none; }
+  .lang:hover { background: rgba(255,255,255,.12); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: #1d1206; font-weight: 800; text-decoration: none; border-radius: 999px; padding: 12px 22px; border: 0; font: inherit; font-weight: 800; cursor: pointer; transition: transform .15s ease; }
+  .btn:hover { transform: translateY(-2px); }
+  .btn.small { padding: 7px 14px; font-size: .95rem; }
+  .btn.white { background: #fff; color: var(--brand); }
+
+  .hero { color: #fff; padding: 48px 0 56px;
+    background: radial-gradient(ellipse 70% 70% at 90% 100%, rgba(255,170,90,.5), transparent 70%), linear-gradient(170deg, #1f4e5f, #2c5a6a 55%, #7a5a4a 90%); }
+  .hero h1 { font-weight: 900; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; margin: 0 0 12px; }
+  .hero p { font-size: 1.15rem; max-width: 60ch; margin: 0; opacity: .95; }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .jump a { text-decoration: none; background: rgba(0,0,0,.2); padding: 7px 14px; border-radius: 999px; font-weight: 700; font-size: .92rem; }
+  .jump a:hover { background: rgba(0,0,0,.32); }
+
+  .urgent { margin-top: -26px; }
+  .urgent-card { background: #fff; border: 2px solid #e2574c; border-radius: var(--radius); padding: 22px 24px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+  .urgent-card h2 { margin: 0 0 12px; color: #b3362c; font-size: 1.3rem; }
+  .urgent-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .ucall { display: block; text-decoration: none; background: #fdf0ee; border-radius: 14px; padding: 14px 16px; }
+  .ucall b { display: block; font-size: 1.6rem; font-weight: 900; color: #b3362c; line-height: 1.1; }
+  .ucall span { font-size: .93rem; color: #4a3330; }
+
+  section.group { padding: 40px 0 8px; scroll-margin-top: 70px; }
+  .group h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: clamp(1.4rem, 3vw, 1.8rem); line-height: 1.2; }
+  .group h2 .gi { width: 44px; height: 44px; border-radius: 12px; background: #fde9d2; color: #b8562b; display: grid; place-items: center; flex: none; }
+  .group h2 .gi svg { width: 24px; height: 24px; }
+  .group .sub { color: var(--muted); margin: 0 0 18px; }
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .org { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; }
+  .org h3 { margin: 0 0 4px; font-size: 1.15rem; color: var(--brand); }
+  .org .what { margin: 0 0 12px; color: #4a4038; }
+  .badge { display: inline-block; background: #e8f0f2; color: var(--brand); font-size: .8rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; margin: 0 6px 10px 0; }
+  .badge.sw { background: #fde9d2; color: #8f3f1d; }
+  .org dl { margin: 0 0 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: .95rem; }
+  .org dt { color: var(--muted); font-weight: 700; }
+  .org dd { margin: 0; }
+  .org .acts { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+  .act { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 800; font-size: .92rem; border-radius: 999px; padding: 8px 14px; background: var(--accent); color: #1d1206; }
+  .act.alt { background: #fff; color: var(--brand); border: 1px solid var(--line); }
+  .act svg { width: 16px; height: 16px; }
+
+  .ours { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .ours-col { background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--accent); border-radius: var(--radius); padding: 20px 22px; }
+  .ours-h { margin: 0 0 12px; font-size: 1.1rem; color: var(--brand); }
+  .swk { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .swk:first-child { border-top: 0; padding-top: 0; }
+  .swk .av { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 900; }
+  .swk b { display: block; font-size: 1.05rem; }
+  .swk .role { color: #b8562b; font-weight: 700; font-size: .9rem; }
+  .swk p { margin: 4px 0 8px; color: #4a4038; font-size: .95rem; }
+  .up { padding: 12px 0; border-top: 1px solid var(--line); }
+  .up:first-child { border-top: 0; padding-top: 0; }
+  .up time { display: inline-block; background: #fde9d2; color: #8f3f1d; font-weight: 800; font-size: .8rem; padding: 2px 10px; border-radius: 999px; }
+  .up b { display: block; margin: 6px 0 2px; font-size: 1.05rem; }
+  .up p { margin: 0; color: #4a4038; }
+  .empty { background: #fff7ec; border: 2px dashed #f1c48e; border-radius: 14px; padding: 18px; text-align: center; color: #8f3f1d; }
+  .empty p { margin: 0 0 10px; }
+  @media (max-width: 820px) { .ours { grid-template-columns: 1fr; } }
+  .note { margin: 40px 0 0; background: #fff7ec; border: 1px solid #f1d6b4; border-radius: var(--radius); padding: 20px 22px; color: #4a4038; }
+  .back { background: var(--brand); color: #fff; border-radius: 22px; padding: 32px; margin: 32px 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+  .back h2 { margin: 0 0 4px; }
+  .back p { margin: 0; opacity: .9; }
+  footer { padding: 28px 0 40px; color: var(--muted); font-size: .9rem; text-align: center; }
+
+  @media (max-width: 820px) {
+    .urgent-grid, .cards { grid-template-columns: 1fr; }
+    .logo-sub { display: none; }
+  }
+  .ways { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .way { background: #fff; border: 1px solid var(--line); border-top: 6px solid var(--primary, #005ea2); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 8px; }
+  .way.give { border-top-color: #d83933; }
+  .way:last-child { grid-column: 1 / -1; }
+  .way h3 { margin: 0; font-size: 1.3rem; color: var(--brand); }
+  .way p { margin: 0; color: var(--muted); }
+  .way .wi { width: 52px; height: 52px; border-radius: 50%; background: #e7f2f5; color: #005ea2; display: grid; place-items: center; }
+  .way.give .wi { background: #fbe9e8; color: #d83933; }
+  .way .wi svg { width: 26px; height: 26px; }
+  .way .act { margin-top: auto; align-self: flex-start; }
+  #reach { scroll-margin-top: 80px; }
+  .eyebrow { margin: 0 0 6px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; font-size: .85rem; color: #005ea2; }
+  /* Outreach */
+  .outreach { padding: 0 0 48px; }
+  .or-card {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
+    background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 36px;
+    box-shadow: 0 10px 30px rgba(120,70,20,.06);
+  }
+  .or-text h2 { margin: 0 0 10px; }
+  .or-text p { color: #4a4038; margin: 0 0 12px; }
+  .or-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .or-list li { padding-left: 28px; position: relative; font-weight: 600; }
+  .or-list li::before { content: ""; position: absolute; left: 0; top: 4px; width: 18px; height: 18px; border-radius: 50%; background: #fde9d2; box-shadow: inset 0 0 0 5px #e0892b; }
+  .or-form { display: grid; gap: 12px; background: #fff7ec; border: 1px solid #f1d6b4; border-radius: 18px; padding: 22px; }
+  .or-form label span { display: block; font-weight: 700; font-size: .92rem; margin-bottom: 4px; }
+  .or-form input, .or-form select, .or-form textarea {
+    width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #e2cfb4; border-radius: 10px; background: #fff;
+  }
+  .or-form input:focus, .or-form select:focus, .or-form textarea:focus { outline: 3px solid rgba(224,137,43,.35); border-color: var(--accent); }
+  .or-form .btn { justify-self: start; }
+  .or-alt { margin: 0; color: var(--muted); font-size: .95rem; }
+  .or-alt a { color: var(--brand); font-weight: 800; }
+  @media (max-width: 820px) { .or-card { grid-template-columns: 1fr; padding: 24px; } }
+
+  @media (max-width: 820px) { .ways { grid-template-columns: 1fr; } }
+  .dn { max-width: 720px; margin: 28px auto 40px; } .dn .card { background: #fff; border: 1px solid #dfe1e2; border-top: 8px solid #d83933; border-radius: 10px; padding: 26px; }
+  .dn h2 { margin: 0 0 6px; } .dn fieldset { border: 0; padding: 0; margin: 0 0 18px; } .dn legend, .dn .f span { font-weight: 700; padding: 0; margin-bottom: 6px; display: block; }
+  .pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; } .pick label { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 12px; border: 1px solid #565c65; border-radius: 8px; font-weight: 700; cursor: pointer; } .pick label:has(:checked) { border-color: #005ea2; background: #eef5fa; box-shadow: 0 0 0 1px #005ea2; } .pick label:focus-within { outline: 4px solid #2491ff; } .pick input { width: 20px; height: 20px; flex: none; margin: 0; }
+  .dn .f { display: block; margin-bottom: 16px; } .dn .f input { width: 100%; min-height: 50px; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #565c65; border-radius: 8px; } .dn .f input:focus { outline: 4px solid #2491ff; }
+  .dn .btn { width: 100%; font-size: 1.15rem; padding: 15px; } .dn .btn:disabled { opacity: .6; } .dn .small { color: #565c65; font-size: .95rem; margin: 12px 0 0; } .dn .bad { background: #f4e3db; border-left: 6px solid #b50909; padding: 12px 14px; font-weight: 700; margin: 0 0 14px; } .dn .good { background: #ecf3ec; border-left: 6px solid #00a91c; padding: 14px; font-weight: 700; margin: 0 0 18px; }
+  .dn dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; margin: 16px 0; } .dn dt { color: #565c65; font-weight: 700; } .dn dd { margin: 0; overflow-wrap: anywhere; } .dn .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; } [hidden] { display: none !important; }
+  .dn button.act { border: 0; cursor: pointer; font: inherit; font-weight: 800; }
+  @media print { header, footer, .hero, .idstrip, .noprint, .tabbar, body > *:not(main) { display: none !important; } .dn { margin: 0; max-width: none; } .dn .card { border: 0; padding: 0; } body { background: #fff; } }
+</style>
+<link rel="stylesheet" href="official.css">
+</head>
+<body class="helppage">
+
+<div class="idstrip"><div class="wrap">
+  <span><span data-i18n="idpriv">Privately operated men's dormitory. Not a government agency.</span></span>
+  <span class="util">
+    <a href="tel:+12108367736">(210) 836-7736</a>
+    <button class="util-lang" id="lang" type="button" aria-label="Cambiar a español">Español</button>
+  </span>
+</div></div>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+      <span>The Work House <small class="logo-sub">of San Antonio</small></span>
+    </a>
+    <nav class="menu" aria-label="Main">
+      <a href="index.html#mission" data-i18n="m1">Our Mission</a>
+      <a href="index.html#prices" data-i18n="m2">Find a Bed</a>
+      <a href="help.html" data-i18n="m3">Get Help</a>
+      <a href="jobs.html" data-i18n="m5">Find a Job</a>
+      <a href="post-job.html" data-i18n="m6">Post a Job</a>
+      <a href="involved.html" data-i18n="m4">Get Involved</a>
+    </nav>
+    <div class="top-actions">
+      <a class="btn small donate" href="donate.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg><span data-i18n="donate">Donate</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero noprint"><div class="wrap"><h1 data-i18n="dh1">Give a man a safe bed tonight</h1><p data-i18n="dlead">We receive zero government assistance. People, churches and companies like yours keep the doors open.</p></div></section>
+  <div class="wrap"><div class="dn">
+    <form class="card" id="give" hidden>
+      <p class="bad" id="err" role="alert" hidden></p>
+      <fieldset><legend data-i18n="dwho">Who is giving?</legend><div class="pick"><label><input type="radio" name="kind" value="person" checked> <span data-i18n="dme">A person</span></label><label><input type="radio" name="kind" value="company"> <span data-i18n="dco">A company or group</span></label></div></fieldset>
+      <fieldset><legend data-i18n="dhow">How much?</legend><div class="pick"><label><input type="radio" name="sum" value="20" required> $20</label><label><input type="radio" name="sum" value="50"> $50</label><label><input type="radio" name="sum" value="100"> $100</label><label><input type="radio" name="sum" value="250"> $250</label><label><input type="radio" name="sum" value="500"> $500</label><label><input type="radio" name="sum" value="other"> <span data-i18n="doth">Other</span></label></div>
+        <p class="small" data-i18n="dworth">$20 pays for one night. $100 pays for a week.</p></fieldset>
+      <label class="f" id="amtL" hidden><span data-i18n="damt">Amount in dollars</span><input type="number" name="amount" min="5" max="25000" step="0.01" inputmode="decimal"></label>
+      <label class="f" id="coL" hidden><span data-i18n="dcon">Company or group name, for the receipt</span><input type="text" name="company" maxlength="80" autocomplete="organization"></label>
+      <label class="f"><span id="nameS" data-i18n="dname">Your full name</span><input type="text" name="name" required maxlength="60" autocomplete="name"></label>
+      <label class="f"><span data-i18n="dmail">Email, for the receipt</span><input type="email" name="email" required maxlength="120" autocomplete="email"></label>
+      <button class="btn donate" type="submit" id="go"></button>
+      <p class="small" data-i18n="dsafe">You pay on the secure page of Square. We never see your card number.</p><p class="small" id="tax" hidden></p>
+    </form>
+    <div class="card" id="off" hidden><h2 data-i18n="doffh">Call us to give</h2><p data-i18n="doff">Giving by card on this website is not possible right now. Please call us, or stop by 1000 Fredericksburg Rd.</p><p class="acts"><a class="btn" href="tel:+12108367736">(210) 836-7736</a></p></div>
+    <div class="card" id="rec" hidden><div role="status" id="recM"></div><div id="recB"></div><div class="acts noprint"><button class="act" type="button" id="print" data-i18n="dprint" hidden>Print or save the receipt</button><a class="act alt" href="donate.html" data-i18n="dagain">Give again</a><a class="act alt" href="index.html" data-i18n="home2">Back to The Work House</a></div></div>
+    <p class="small noprint" style="text-align:center"><span data-i18n="ditem">Want to give items or your time?</span> <a href="involved.html" data-i18n="ditem2">See how</a></p>
+  </div></div>
+</main>
+<footer>
+  <div class="wrap">© <span id="year"></span> The Work House of San Antonio · 1000 Fredericksburg Rd, San Antonio, TX 78201 · <a href="policies.html#privacy" data-i18n="fpriv">Privacy</a> · <a href="policies.html#stay" data-i18n="fterms">Terms</a> · <a href="policies.html#property" data-i18n="fprop">Property policy</a> · <a href="staff.html" data-i18n="fstaff">Staff login</a></div>
+</footer>
+
+<script src="api.js"></script>
+<script>
+  const $ = id => document.getElementById(id), F = $('give').elements, isEs = () => document.documentElement.lang === 'es', t = (en, es) => isEs() ? es : en;
+  $('year').textContent = new Date().getFullYear();
+  const es = {
+    fpriv: 'Privacidad', fterms: 'Términos', fprop: 'Pertenencias', fstaff: 'Acceso del personal', idpriv: 'Dormitorio para hombres de operación privada. No es una agencia del gobierno.',
+    m1: 'Nuestra misión', m2: 'Buscar cama', m3: 'Obtener ayuda', m4: 'Participe', m5: 'Buscar trabajo', m6: 'Publicar trabajo', donate: 'Donar', home2: 'Volver a The Work House',
+    dh1: 'Dele a un hombre una cama segura esta noche', dlead: 'No recibimos ninguna ayuda del gobierno. Personas, iglesias y compañías como la suya mantienen las puertas abiertas.',
+    dwho: '¿Quién dona?', dme: 'Una persona', dco: 'Una compañía o grupo', dhow: '¿Cuánto?', doth: 'Otra', dworth: '$20 paga una noche. $100 paga una semana.', damt: 'Cantidad en dólares', dcon: 'Nombre de la compañía o grupo, para el recibo', dname: 'Su nombre completo', dmail: 'Correo electrónico, para el recibo',
+    dsafe: 'Usted paga en la página segura de Square. Nunca vemos el número de su tarjeta.', doffh: 'Llámenos para donar', doff: 'Por ahora no se puede donar con tarjeta en este sitio. Por favor llámenos o pase por 1000 Fredericksburg Rd.', dprint: 'Imprimir o guardar el recibo', dagain: 'Donar otra vez', ditem: '¿Quiere donar artículos o su tiempo?', ditem2: 'Vea cómo'
+  };
+  const SAY = { amount: 'Elija una cantidad de $5 a $25,000. Para una donación mayor, por favor llámenos.', name: 'Escriba el nombre para el recibo.', email: 'Revise el correo electrónico. Ahí se envía el recibo.', wait: 'Demasiados intentos. Espere un poco o llámenos.', closed: 'Ahora no se puede donar con tarjeta. Intente más tarde o llámenos al (210) 836-7736.', none: 'No se encontró este recibo.', net: 'No hay conexión. Intente otra vez.' };
+  const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), usd = c => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+  let open = null, state = null, busy = false;
+  const id = (new URLSearchParams(location.search).get('receipt') || '').slice(0, 36);
+  async function ask(path, body) {
+    let r; try { r = await fetch(window.JOBS_API + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); } catch (e) { throw { en: 'No connection. Please try again.', say: 'net' }; }
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw { en: d.error || 'Something went wrong. Please try again or call us.', say: d.say || 'closed', gone: r.status === 404 }; return d;
+  }
+  function paint() { // everything on the page that is not fixed text
+    const firm = F.kind.value === 'company', other = F.sum.value === 'other', n = other ? Number(F.amount.value) : Number(F.sum.value);
+    $('amtL').hidden = !other; F.amount.required = other; $('coL').hidden = !firm; F.company.required = firm; if (firm) $('nameS').textContent = t('Name of the contact person', 'Nombre de la persona de contacto'); else $('nameS').textContent = t('Your full name', es.dname);
+    $('go').textContent = busy ? t('One moment…', 'Un momento…') : t('Give', 'Donar') + (n >= 5 ? ' ' + usd(Math.round(n * 100)) : '');
+    $('tax').hidden = !(open && open.tax); if (open && open.tax) $('tax').textContent = t(open.tax.legal + ' is a 501(c)(3), tax ID ' + open.tax.ein + '. You get a receipt for your taxes.', open.tax.legal + ' es una organización 501(c)(3), número fiscal ' + open.tax.ein + '. Recibirá un recibo para sus impuestos.');
+    if (!state) return;
+    const r = state.receipt; $('print').hidden = !r;
+    $('recM').innerHTML = r ? '<p class="good noprint">' + t('Thank you! Your gift was received.', '¡Gracias! Recibimos su donación.') + (state.mailed ? ' ' + t('The receipt is also sent by email.', 'El recibo también se envía por correo electrónico.') : '') + '</p>'
+      : state.say ? '<p class="bad">' + esc(t(state.en, SAY[state.say])) + '</p>' : state.status === 'cancelled' ? '<p class="bad">' + t('This gift was not paid. Nothing was charged.', 'Esta donación no se pagó. No se cobró nada.') + '</p>'
+      : '<p class="good" style="background:#faf3d1;border-color:#e5a000">' + (state.late ? t('We have not seen the payment yet. If you paid, the receipt comes by email, so please do not pay twice. If you did not pay, nothing was charged.', 'Todavía no vemos el pago. Si pagó, el recibo llegará por correo; por favor no pague dos veces. Si no pagó, no se cobró nada.') : t('Looking for your payment…', 'Buscando su pago…')) + '</p>';
+    const day = r && new Date(r.day + 'T12:00:00').toLocaleDateString(isEs() ? 'es-US' : 'en-US', { month: 'long', day: 'numeric', year: 'numeric' }), row = (k, v) => v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : '';
+    $('recB').innerHTML = !r ? '' : '<h2>' + t('Donation receipt', 'Recibo de donación') + '</h2><dl>' + row(t('Receipt number', 'Número de recibo'), r.no) + row(t('Received from', 'Recibido de'), r.name) + row(t('Amount', 'Cantidad'), usd(r.cents)) + row(t('Date received', 'Fecha'), day) + row(t('Paid by', 'Forma de pago'), isEs() ? (r.how === 'Cash' ? 'Efectivo' : 'Tarjeta') : r.how) + row(t('Received by', 'Recibido por'), r.legal + ', ' + r.address) + row(t('Tax ID (EIN)', 'Número fiscal (EIN)'), r.ein) + '</dl><p>'
+      + (r.ok ? esc(r.legal) + ' is a tax-exempt organization under section 501(c)(3) of the Internal Revenue Code. No goods or services were provided in exchange for this gift. Please keep this receipt for your tax records.' + (isEs() ? '</p><p>No se entregó ningún bien ni servicio a cambio de esta donación. Guarde este recibo para sus impuestos.' : '') : t('This receipt shows what you gave. It does not say that the gift can be deducted from your taxes.', 'Este recibo muestra lo que donó. No indica que la donación se pueda deducir de sus impuestos.')) + '</p>';
+  }
+  $('give').addEventListener('input', paint); $('give').addEventListener('change', paint); $('print').addEventListener('click', () => print());
+  $('give').addEventListener('submit', async e => { e.preventDefault(); if (busy) return; busy = $('go').disabled = true; $('err').hidden = true; paint();
+    try { const d = await ask('/give/start', { kind: F.kind.value, amount: F.sum.value === 'other' ? F.amount.value : F.sum.value, name: F.name.value, company: F.company.value, email: F.email.value }); location.href = d.url; return; }
+    catch (x) { $('err').textContent = t(x.en || 'Something went wrong.', SAY[x.say] || SAY.closed); $('err').hidden = false; $('err').scrollIntoView({ block: 'center' }); } busy = $('go').disabled = false; paint(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) { busy = $('go').disabled = false; paint(); } }); // back from Square's page
+  async function start() {
+    if (id) { $('rec').hidden = false; state = { status: 'waiting' }; paint();
+      for (let i = 0; i < 12; i++) { try { state = await ask('/give/receipt?id=' + encodeURIComponent(id)); } catch (x) { if (x.gone || i === 11) { state = x; break; } } if (state.status !== 'waiting') break; paint(); await new Promise(r => setTimeout(r, 2500)); }
+      if (state.status === 'waiting') state.late = true; return paint(); }
+    try { open = await ask('/give/open'); } catch (x) { open = {}; }
+    $('give').hidden = !open.open; $('off').hidden = !!open.open; paint();
+  }
+  const nodes = document.querySelectorAll('[data-i18n]');
+  const en = {};
+  nodes.forEach(n => { en[n.dataset.i18n] = n.innerHTML; });
+  const btn = document.getElementById('lang');
+  function setLang(lang) {
+    nodes.forEach(n => {
+      const k = n.dataset.i18n;
+      if (lang === 'es' && es[k]) n.textContent = es[k];
+      else if (lang !== 'es') n.innerHTML = en[k];
+    });
+    document.documentElement.lang = lang;
+    btn.textContent = lang === 'es' ? 'English' : 'Español';
+    btn.setAttribute('aria-label', lang === 'es' ? 'Switch to English' : 'Cambiar a español');
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+    paint();
+  }
+  btn.addEventListener('click', () => setLang(document.documentElement.lang === 'es' ? 'en' : 'es'));
+  try { if (localStorage.getItem('lang') === 'es') setLang('es'); } catch (e) {}
+  start();
+</script>
+<script src="app.js"></script>
+</body>
+</html>
