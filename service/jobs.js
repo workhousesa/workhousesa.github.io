@@ -250,7 +250,7 @@ export class JobStore {
     // the time of day the paid time ends, and the door (Brivo): door is want | stop, or null when this person never got access.
     // brivo is their id there; door_sent what Brivo was told last, so only changes are sent; door_invited the email that got the phone pass
     const has = this.sql.exec("PRAGMA table_info(guests)").toArray().map(c => c.name);
-    for (const [c, t] of Object.entries({ paid_time: "TEXT", door: "TEXT", brivo: "TEXT", door_sent: "TEXT", door_group: "TEXT", door_invited: "TEXT", door_again: "INTEGER", door_problem: "TEXT", door_tried: "INTEGER" })) if (!has.includes(c)) this.sql.exec(`ALTER TABLE guests ADD COLUMN ${c} ${t}`);
+    for (const [c, t] of Object.entries({ paid_time: "TEXT", door: "TEXT", brivo: "TEXT", door_sent: "TEXT", door_group: "TEXT", door_invited: "TEXT", door_again: "INTEGER", door_problem: "TEXT", door_tried: "INTEGER", remind_soon: "TEXT", remind_last: "TEXT", remind_at: "INTEGER", remind_tried: "INTEGER" })) if (!has.includes(c)) this.sql.exec(`ALTER TABLE guests ADD COLUMN ${c} ${t}`);
     // a bunk of an employee is not charged. The mark holds the time the bunk was given, so it ends by itself when the bunk is freed
     if (!this.sql.exec("PRAGMA table_info(bunks)").toArray().some(c => c.name === "staff_since")) this.sql.exec("ALTER TABLE bunks ADD COLUMN staff_since INTEGER");
     this.sql.exec("CREATE TABLE IF NOT EXISTS adjusts (id TEXT PRIMARY KEY, name TEXT NOT NULL, number INTEGER NOT NULL, what TEXT NOT NULL, why TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL)");
@@ -789,6 +789,13 @@ export class JobStore {
         left: this.sql.exec(`SELECT ${cols} FROM guests g LEFT JOIN bunks b ON b.guest = g.id WHERE b.id IS NULL ${a.q ? "AND " + like : ""} ORDER BY g.seen DESC LIMIT 50`, ...fits).toArray(),
         free: this.sql.exec("SELECT id, place, number FROM bunks WHERE state = 'free' ORDER BY place, number").toArray()
       });
+    }
+    // reminders: remind_soon and remind_last hold the paid day they were sent for, so each goes out once per paid time
+    if (op === "remindList") return Response.json(this.sql.exec("SELECT g.id, g.name, g.email, g.paid_until, g.paid_time, g.door, g.remind_soon, g.remind_last, g.remind_tried, b.number, b.place, (SELECT MAX(p.done) FROM payments p WHERE p.guest = g.id AND p.status = 'paid' AND p.plan != 'fines') AS paid FROM guests g JOIN bunks b ON b.guest = g.id WHERE g.email != '' AND g.paid_until BETWEEN ? AND ? AND b.staff_since IS NOT b.since AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.guest = g.id AND p.status = 'waiting')", localDay(), localDay(-3)).toArray());
+    if (op === "reminded") {
+      if (a.sent) this.sql.exec(`UPDATE guests SET ${a.kind === "last" ? "remind_last" : "remind_soon"} = ?, remind_at = ?, remind_tried = NULL WHERE id = ?`, a.day, Date.now(), a.guest);
+      else this.sql.exec("UPDATE guests SET remind_tried = ? WHERE id = ?", Date.now(), a.guest);
+      return Response.json({ ok: true });
     }
     if (op === "mailed") { this.sql.exec("UPDATE guests SET mailed = ?, mailed_by = ? WHERE id = ?", Date.now(), a.by, a.guest); return Response.json({ ok: true }); }
     if (op === "payment") return Response.json(this.sql.exec("SELECT * FROM payments WHERE id = ?", a.id).toArray()[0] || null);
@@ -1609,11 +1616,46 @@ async function doorSync(env, only) {
   for (const x of gone) { let r; try { r = await brivoCall(env, "DELETE", "/users/" + x.brivo); } catch (e) { r = { ok: false, status: 0, data: { message: e.message } }; }
     if (r.ok || r.status === 404) await store(env, { op: "doorGone", brivo: x.brivo }); await alarm(env, "doorgone:" + x.brivo, "Doors", r.ok || r.status === 404 ? "" : `${x.name} was deleted here but not in Brivo yet: ${brivoNo(r, "delete them").message}`); }
 }
+// which reminder this person should get now: "soon" 3 days before the paid time ends (2 if it could not go out), "last" on the
+// last day, or the evening before when it ends early in the morning. Only by day, and "soon" not right after paying
+function remindKind(g, set) {
+  const now = Date.now(), hour = Number(houseClock(now).slice(0, 2)), left = Math.round((Date.parse(g.paid_until) - Date.parse(localDay())) / DAY), end = doorEnd(g, set);
+  if (hour < 8 || hour >= 20 || end <= now) return "";
+  if (g.remind_last !== g.paid_until && (left === 0 || (left === 1 && hour >= 17 && houseClock(end) < "10:00"))) return "last";
+  return g.remind_soon !== g.paid_until && (left === 3 || left === 2) && !(g.paid > now - 20 * 3600000) ? "soon" : "";
+}
+function remindMail(g, kind, set) {
+  const end = doorEnd(g, set), timed = !!(set?.close || g.paid_time), door = timed && set && g.door === "want", today = houseDay(end) === localDay();
+  const day = lang => new Date(g.paid_until + "T12:00:00Z").toLocaleDateString(lang, { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" }), clock = lang => new Date(end).toLocaleTimeString(lang, { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+  const bunk = g.number + (g.place ? ", " + g.place : ""), en = kind === "last" ? (today ? "today, " : "tomorrow, ") : "on ", es = kind === "last" ? (today ? "hoy, " : "mañana, ") : "el ";
+  const parts = [`Hello ${g.name},`, `Your paid time at The Work House, bunk ${bunk}, ends ${en}${day("en-US")}${timed ? ` at ${clock("en-US")}` : ""}.`, "To stay longer, please pay at the front desk before then." + (door ? " If it is not paid, your phone stops opening the door at that time." : ""), "Already paid, or a question? Call (210) 836-7736.",
+    `Hola ${g.name}:`, `Su tiempo pagado en The Work House, litera ${bunk}, termina ${es}${day("es-US")}${timed ? `, hora: ${clock("es-US")}` : ""}.`.replace("..", "."), "Para quedarse más tiempo, por favor pague en la recepción antes de que termine." + (door ? " Si no se paga, su teléfono deja de abrir la puerta a esa hora." : ""), "¿Ya pagó o tiene preguntas? Llame al (210) 836-7736."];
+  const safe = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return { subject: kind === "last" ? `The Work House: your paid time ends ${today ? "today" : "tomorrow"}` : `The Work House: your paid time ends ${day("en-US")}`, textContent: parts.join("\n\n"), htmlContent: "<html><body>" + parts.map((p, i) => (i === 4 ? "<hr>" : "") + "<p>" + safe(p) + "</p>").join("") + "</body></html>" };
+}
+async function remind(env) {
+  const set = await doorSet(env), list = (await (await store(env, { op: "remindList" })).json()).map(g => ({ ...g, kind: remindKind(g, set) })).filter(g => g.kind && !(g.remind_tried > Date.now() - 3600000));
+  if (!list.length) return;
+  const l = await link(env, "brevo"), info = JSON.parse(l?.info || "{}"); if (info.quiet) return alarm(env, "reminders", "Reminders", "");
+  const k = l && await unlock(env, l.keys), from = k && info.senders?.find(s => s.email === k.sender);
+  await alarm(env, "reminders", "Reminders", from ? "" : "Reminders to residents cannot be sent. " + (!l ? "Connect Brevo on the Connections page." : !k ? AGAIN : "Choose the sending address on the Connections page, under Brevo.")); if (!from) return;
+  if (!(await (await store(env, { op: "lease", k: "remind", ms: 240000 })).json()).free) return;
+  try {
+    for (const g of list.slice(0, 15)) { // the rest follows in 5 minutes
+      const save = sent => store(env, { op: "reminded", guest: g.id, kind: g.kind, day: g.paid_until, sent });
+      let r; try { r = await brevo(env, k.key, "/v3/smtp/email", { sender: { name: from.name || "The Work House", email: from.email }, to: [{ email: g.email, name: g.name }], ...remindMail(g, g.kind, set) }); }
+      catch (e) { await save(true); continue; } // no answer: it may have gone out, so it is not sent twice. It is on the Notifications page
+      await save(r.ok); if (r.ok) await note(env, "Reminders", `Emailed ${g.name}: paid time ends ${g.paid_until}`);
+      else if (r.status === 401 || r.status === 429) break; // the same for everyone; again in an hour
+    }
+  } finally { await store(env, { op: "release", k: "remind" }); }
+}
 // every 5 minutes: payments nobody is watching any more, the doors, and one text message about what is new on the Notifications page
 async function watch(env) {
   const { waiting } = await (await store(env, { op: "doorList" })).json();
   for (const p of waiting) try { await runPayment(env, p.id); } catch (e) { /* it is on the Notifications page */ }
-  await doorSync(env);
+  try { await doorSync(env); } catch (e) { await alarm(env, "doors", "Doors", e.message); }
+  try { await remind(env); } catch (e) { await alarm(env, "reminders", "Reminders", "Reminders to residents failed: " + e.message); }
   const l = await (await store(env, { op: "failures", tell: true })).json(), news = l.filter(f => f.area !== "Text messages");
   if (news.length) await sendText(env, env.ALERT_TO, `Work House: ${news.length === 1 ? "something failed" : news.length + " things failed"}. ${news[0].area}: ${news[0].text.slice(0, 200)} See ${env.SITE}staff-alerts.html`);
 }
@@ -1630,7 +1672,7 @@ async function checkLink(env, id) {
   try {
     if (!k) throw new Error(AGAIN);
     if (id === "square") info = { ...await readSquare(env, k.token), terminals: k.terminals || [] };
-    else if (id === "brevo") { info = await readBrevo(env, k.key); info.sender = info.senders.some(s => s.email === k.sender) ? k.sender : ""; }
+    else if (id === "brevo") { info = await readBrevo(env, k.key); info.sender = info.senders.some(s => s.email === k.sender) ? k.sender : ""; info.quiet = !!JSON.parse(l.info || "{}").quiet; }
     else {
       const old = JSON.parse(l.info || "{}"), access = await brivoAccess(env); keys = (await link(env, "brivo")).keys; // the login may just have been renewed
       info = { ...await readBrivo(env, k, access), group: old.group || "", close: old.close || "" };
@@ -2215,10 +2257,15 @@ const app = {
             const key = word(b.key);
             if (!key) return json({ error: "Please paste the Brevo API key." }, 400);
             let info; try { info = await readBrevo(env, key); } catch (e) { return json({ error: e.message }, 400); }
+            info.quiet = !!JSON.parse((await link(env, "brevo"))?.info || "{}").quiet;
             const sender = info.senders.length === 1 ? info.senders[0].email : "";
             await store(env, { op: "linkSave", id: "brevo", keys: await lockUp(env, { key, sender }), info: JSON.stringify({ ...info, sender }) });
             await note(env, who.name, "Connected Brevo");
             return all();
+          }
+          if (b.action === "brevoRemind") {
+            const l = await link(env, "brevo"); if (!l) return json({ error: "Connect Brevo first." }, 400);
+            await store(env, { op: "linkInfo", id: "brevo", info: JSON.stringify({ ...JSON.parse(l.info || "{}"), quiet: !b.on }) }); await note(env, who.name, (b.on ? "Turned on" : "Turned off") + " the reminders to residents"); return all();
           }
           if (b.action === "brevoSender") {
             const l = await link(env, "brevo"), k = l && await unlock(env, l.keys), info = JSON.parse(l?.info || "{}");
@@ -2271,7 +2318,7 @@ const app = {
           const uuid = v => /^[0-9a-f-]{36}$/.test(v || "") ? v : "";
           const one = async id => { // the ID number stays here, except its last 4
             const g = await (await store(env, { op: "deskOne", guest: id })).json();
-            if (!g) return g; const set = await doorSet(env), { brivo, door, door_sent, door_group, door_again, door_tried, door_problem, door_invited, ...x } = g, w = set && doorWant({ ...g, has: !!g.bunk, since: g.bunk?.since, staff: g.bunk?.staff }, set);
+            if (!g) return g; const set = await doorSet(env), { brivo, door, door_sent, door_group, door_again, door_tried, door_problem, door_invited, remind_soon, remind_last, remind_tried, ...x } = g, w = set && doorWant({ ...g, has: !!g.bunk, since: g.bunk?.since, staff: g.bunk?.staff }, set);
             return { ...x, paid_end: doorEnd(g, set), access: { set: !!set, asked: door, on: !!w?.on, busy: !!set && !!door && (w.on || !!brivo) && !door_problem && JSON.stringify(w) !== door_sent, problem: door_problem, mailed: door_invited }, id_number: "…" + g.id_number.slice(-4), payments: g.payments.map(({ device, checkout, ...p }) => p) };
           };
           if (request.method === "GET") {

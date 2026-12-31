@@ -234,7 +234,7 @@
 <script src="staff.js"></script>
 <script>
   const { $, esc, call, fail } = Staff, at = t => new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  const go = f => /^door:/.test(f.key) ? ['staff-checkin.html#' + f.key.slice(5), 'Open their page'] : /^link:|^doors|^mail/.test(f.key) ? ['staff-connect.html', 'Connections'] : /^pages:/.test(f.key) ? ['staff-admin.html#tab-safe', 'Security'] : /^pay:/.test(f.key) ? ['staff-checkin.html', 'Check-in'] : null;
+  const go = f => /^door:/.test(f.key) ? ['staff-checkin.html#' + f.key.slice(5), 'Open their page'] : /^link:|^doors|^mail|^reminders/.test(f.key) ? ['staff-connect.html', 'Connections'] : /^pages:/.test(f.key) ? ['staff-admin.html#tab-safe', 'Security'] : /^pay:/.test(f.key) ? ['staff-checkin.html', 'Check-in'] : null;
   function draw(d) {
     sessionStorage.setItem('staffFailures', d.open.length); $('n').textContent = d.open.length; window.dispatchEvent(new Event('staffpages'));
     $('open').innerHTML = d.open.map(f => { const l = go(f); return '<div class="post pending"><div class="top"><span class="tag">' + esc(f.area) + '</span>' + (f.seen ? '' : '<b class="late">New</b>') + '</div><p class="det">' + esc(f.text) + '</p><p class="when">' + (f.times > 1 ? 'Failed ' + f.times + ' times, first ' + at(f.first) + ', last ' + at(f.last) : at(f.last)) + '</p><div class="acts2">' + (l ? '<a class="act" href="' + esc(l[0]) + '">' + l[1] + '</a>' : '') + '<button class="act alt" type="button" data-key="' + esc(f.key) + '">Mark as solved</button></div></div>'; }).join('') || '<p class="none">Nothing. Everything works.</p>';

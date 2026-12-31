@@ -224,7 +224,7 @@
         <form id="squareForm"><label class="field"><span>Production access token</span><input type="password" name="token" required maxlength="1000" autocomplete="off" spellcheck="false"></label><button class="act" type="submit">Connect Square</button></form>
       </details>
     </section>
-    <section class="card svc" id="brevo"><h2>Brevo <span class="state"></span></h2><p class="secp">Emails to guests, sent with “Send update” on the Bunks page. Brevo is another company than Brivo, the doors.</p><div class="found"></div>
+    <section class="card svc" id="brevo"><h2>Brevo <span class="state"></span></h2><p class="secp">Emails to guests: “Send update” on the Bunks page, and the reminders 3 days before the paid time ends and on the last day. Brevo is another company than Brivo, the doors.</p><div class="found"></div>
       <form id="fromForm" hidden><label class="field"><span>Send emails from</span><select name="sender" required></select></label><button class="act alt" type="submit">Use this address</button></form>
       <div class="bar-btns" hidden style="margin-top:14px"><button class="act alt" type="button" data-do="brevoCheck">Check again</button><button class="act no" type="button" data-do="brevoRemove">Disconnect</button></div>
       <details><summary>Connect Brevo</summary>
@@ -257,7 +257,7 @@
   const names = (list, none) => list.length ? '<ul>' + list.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="none">' + none + '</p>';
   const NAMES = { square: 'Square', brivo: 'Brivo', brevo: 'Brevo' };
   const found = {
-    brevo: i => i.senders.length ? (i.sender ? '<p>Emails come from <b>' + esc(i.sender) + '</b>.</p>' : '<p class="msg err">Choose the address the emails come from.</p>') : '<p class="msg err">This Brevo account has no confirmed sending address yet. Add one in Brevo under Senders, then press Check again.</p>',
+    brevo: i => i.senders.length ? (i.sender ? '<p>Emails come from <b>' + esc(i.sender) + '</b>.</p><p>Reminders to residents are <b>' + (i.quiet ? 'off' : 'on') + '</b>. <button class="act alt" type="button" data-remind="' + (i.quiet ? '1' : '') + '">Turn ' + (i.quiet ? 'on' : 'off') + '</button></p>' : '<p class="msg err">Choose the address the emails come from.</p>') : '<p class="msg err">This Brevo account has no confirmed sending address yet. Add one in Brevo under Senders, then press Check again.</p>',
     square: i => '<b>Business locations</b>' + names(i.places.map(p => esc(p.name) + (p.active ? '' : ' (not active)')), 'None found.') + '<b>Square devices</b>' + (i.devices ? names(i.devices.map(esc), 'Square lists no devices. A small reader that works with a phone is not shown here.') : '<p class="none">Square did not let this token see the devices.</p>'),
     brivo: i => '<b>Doors (' + i.count + ')</b>' + names(i.doors.map(d => esc(d.name) + (d.site ? ' <span class="when">' + esc(d.site) + '</span>' : '')), 'No doors found.')
   };
@@ -293,6 +293,7 @@
     f.reset(); $('nextLink').href = d.url; $('next').hidden = false; $('nextLink').focus();
   }); });
   document.querySelector('main').addEventListener('click', e => {
+    const rm = e.target.closest('[data-remind]'); if (rm) return act(rm, async () => draw(await call('/staff/connect', { action: 'brevoRemind', on: !!rm.dataset.remind })));
     const b = e.target.closest('[data-do]'); if (!b) return; const action = b.dataset.do;
     if (/Remove$/.test(action) && !confirm('Disconnect? The keys are deleted here. To stop them everywhere, also remove the application at ' + NAMES[action.replace('Remove', '')] + '.')) return;
     act(b, async () => draw(await call('/staff/connect', { action })));
