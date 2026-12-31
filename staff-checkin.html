@@ -222,6 +222,7 @@
     <section id="listV">
       <div class="phead"><h1>Check-in</h1><a class="act" href="#new">+ New check-in</a></div>
       <label class="field"><span>Find someone</span><input type="search" id="q" maxlength="60" autocomplete="off" placeholder="Name or phone number"></label>
+      <div id="due"></div>
       <h2>Staying now <span class="count" id="nStay">0</span></h2><div id="stay"></div>
       <h2>Checked out</h2><div id="left"></div>
     </section>
@@ -267,25 +268,27 @@
   }
   const read = f => Object.fromEntries(['name', 'phone', 'email', 'id_type', 'id_number', 'em_name', 'em_phone', 'notes'].map(k => [k, f.elements[k].value]));
   const bunks = s => { const was = s.value; s.innerHTML = '<option value="">' + (D.free.length ? 'Choose a bunk' : 'No bunk is free') + '</option>' + D.free.map(b => '<option value="' + esc(b.id) + '">' + esc(bunkName(b)) + '</option>').join(''); if (D.free.some(b => b.id === was)) s.value = was; };
-  // ---- what to charge and how
+  // ---- what to charge and how. Unpaid fines go along with every payment
+  const owed = () => G ? G.fines.reduce((t, f) => t + f.cents, 0) : 0;
   function payBox(form) {
-    form.querySelector('[data-pay]').innerHTML = '<fieldset class="plans"><legend>Charge for</legend>' + Object.entries(D.prices).map(([k, p]) => '<label><input type="radio" name="plan" value="' + k + '" required><span><b>' + p.name + '</b>' + money(p.cents) + '</span></label>').join('') + '<label><input type="radio" name="plan" value="other"><span><b>Other</b>amount</span></label></fieldset>'
-      + '<div class="two" data-other hidden><label class="field"><span>Amount ($)</span><input type="number" name="amount" min="1" max="99999" step="0.01" inputmode="decimal"></label><label class="field"><span>Pays until</span><input type="date" name="until" min="' + D.today + '"></label></div>'
+    form.querySelector('[data-pay]').innerHTML = (owed() ? '<p class="msg err">Unpaid fines: ' + G.fines.map(f => esc(f.what) + ' ' + money(f.cents)).join(', ') + '. They are added to this payment. Rent cannot be paid without them.</p>' : '') + '<fieldset class="plans"><legend>Charge for</legend>' + Object.entries(D.prices).map(([k, p]) => '<label><input type="radio" name="plan" value="' + k + '" required><span><b>' + p.name + '</b>' + money(p.cents) + '</span></label>').join('') + '<label><input type="radio" name="plan" value="other"><span><b>Other</b>amount</span></label>' + (owed() && form.id === 'payF' ? '<label><input type="radio" name="plan" value="fines"><span><b>Only the fines</b>' + money(owed()) + '</span></label>' : '') + '</fieldset>'
+      + '<div class="two" data-other hidden><label class="field"><span>Amount for the stay ($)</span><input type="number" name="amount" min="1" max="99999" step="0.01" inputmode="decimal"></label><label class="field"><span>Pays until</span><input type="date" name="until" min="' + D.today + '"></label></div>'
       + '<label class="field"><span>How</span><select name="method" required><option value="">Choose one</option>' + D.terminals.map(t => '<option value="terminal:' + esc(t.id) + '">Card on the Square Terminal: ' + esc(t.name) + '</option>').join('') + '' + D.places.map(p => '<option value="cash:' + esc(p.id) + '">Cash, I have the money' + (D.places.length > 1 ? ' (' + esc(p.name) + ')' : '') + '</option>').join('') + '<option value="square">Already taken in the Square app</option></select></label>'
       + '<label class="field" data-rec hidden><span>Square receipt number (optional)</span><input type="text" name="receipt" maxlength="60" autocomplete="off"></label>';
     payId = crypto.randomUUID(); payLook(form);
   }
   function payLook(form) {
-    const F = form.elements, plan = F.plan.value, other = plan === 'other', m = F.method.value, cents = other ? Math.round(Number(F.amount.value) * 100) : plan ? D.prices[plan].cents : 0;
+    const F = form.elements, plan = F.plan.value, other = plan === 'other', m = F.method.value, rent = other ? Math.round(Number(F.amount.value) * 100) : D.prices[plan] ? D.prices[plan].cents : 0, cents = rent || plan === 'fines' ? rent + owed() : 0;
     form.querySelector('[data-other]').hidden = !other; F.amount.required = F.until.required = other; form.querySelector('[data-rec]').hidden = m !== 'square';
-    form.querySelector('.btn').textContent = (form.id === 'newF' ? 'Check in and ' : '') + (m.startsWith('terminal') ? 'charge ' : 'save payment ') + (cents ? money(cents) : '');
+    form.querySelector('.btn').textContent = (form.id === 'newF' ? 'Check in and ' : '') + (m.startsWith('terminal') ? 'charge ' : 'save payment ') + (cents ? money(cents) + (owed() && rent ? ' (' + money(rent) + ' stay, ' + money(owed()) + ' fines)' : '') : '');
     const b = form.querySelector('.btn'); b.textContent = b.textContent.trim().replace(/^./, c => c.toUpperCase());
   }
-  const readPay = f => { const F = f.elements, [method, device] = F.method.value.split(/:(.*)/s); return { id: payId, plan: F.plan.value, amount: F.amount.value, until: F.until.value, method, device, receipt: F.receipt.value }; };
+  const readPay = f => { const F = f.elements, [method, device] = F.method.value.split(/:(.*)/s); return { id: payId, fines: owed(), plan: F.plan.value, amount: F.amount.value, until: F.until.value, method, device, receipt: F.receipt.value }; };
   for (const id of ['newF', 'payF']) { $(id).addEventListener('input', () => payLook($(id))); $(id).addEventListener('change', () => payLook($(id))); }
   // ---- the three screens
   function drawList() {
     const row = (g, right) => '<a href="#' + esc(g.id) + '"><b>' + esc(g.name) + '</b>' + right + '</a>', box = (l, none) => l.length ? '<div class="names">' + l.join('') + '</div>' : '<p class="none">' + none + '</p>';
+    $('due').hidden = !!$('q').value.trim(); Staff.due($('due'), D.staying.map(g => ({ ...g, guest: g.id })));
     $('nStay').textContent = D.staying.length;
     $('stay').innerHTML = box(D.staying.map(g => row(g, '<span>' + esc(bunkName(g)) + '</span>' + (g.waiting ? '<span class="late">Payment waiting</span>' : paid(g)))), $('q').value.trim() ? 'Nobody with that name or number.' : 'Nobody is checked in here yet.');
     $('left').innerHTML = box(D.left.map(g => row(g, '<span>' + esc(phone(g.phone)) + '</span>')), 'Nobody.');
@@ -294,14 +297,14 @@
     const g = G, wait = g.payments.find(p => p.status === 'waiting');
     document.title = 'Check-in · The Work House'; $('name').textContent = g.name; $('again').hidden = !!g.bunk; $('again').href = '#new/' + g.id;
     const fact = (k, v) => v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : '';
-    $('facts').innerHTML = (g.bunk ? fact('Bunk', esc(bunkName(g.bunk)) + ', since ' + new Date(g.bunk.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + fact('Paid', paid(g)) : fact('Bunk', 'Checked out')) + fact('Phone', esc(phone(g.phone))) + fact('Email', esc(g.email))
+    $('facts').innerHTML = (g.bunk ? fact('Bunk', esc(bunkName(g.bunk)) + ', since ' + new Date(g.bunk.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + fact('Paid', paid(g)) + fact('Fines', owed() ? '<span class="late">' + money(owed()) + ' to pay</span>' : '') : fact('Bunk', 'Checked out')) + fact('Phone', esc(phone(g.phone))) + fact('Email', esc(g.email))
       + fact('ID', esc(g.id_type) + ' <span id="idNo">' + esc(g.id_number) + '</span>') + fact('Emergency', esc([g.em_name, phone(g.em_phone)].filter(Boolean).join(', '))) + fact('Notes', esc(g.notes));
     const b = (a, t, c) => '<button class="act ' + c + '" type="button" data-do="' + a + '">' + t + '</button>';
     $('btns').innerHTML = b('edit', 'Change details', 'alt') + (Staff.manager ? b('showId', 'Show ID number', 'alt') : '') + (g.bunk ? b('move', 'Move to another bunk', 'alt') + b('leave', 'Check out', 'no') : Staff.manager ? b('forget', 'Delete these details', 'no') : '');
     $('waiting').innerHTML = wait ? '<div class="msg wait" role="status"><p style="margin:0 0 10px">' + (wait.method === 'cash' ? 'Recording the cash in Square: ' : 'Waiting for the card: ') + money(wait.cents) + (wait.method === 'cash' ? '. This changes by itself as soon as Square answers.' : '. The amount is on the Square Terminal. This changes by itself when it is paid.') + '</p><div class="bar-btns">' + b('payCheck', 'Check again', '') + (wait.method === 'cash' ? '' : b('payCancel', 'Cancel this payment', 'no')) + '</div></div>' : '';
     $('payF').hidden = !g.bunk || !!wait; $('payNote').textContent = g.paid_until ? 'Counts on from ' + day(g.paid_until) + '.' : 'Counts from today.';
     const how = { terminal: 'card on the Square Terminal', square: 'taken in the Square app', cash: 'cash, recorded in Square' }, st = { paid: 'Paid', waiting: 'Waiting', cancelled: 'Not paid' };
-    $('pays').innerHTML = g.payments.map(p => '<li><b>' + money(p.cents) + '</b> ' + esc(p.plan === 'other' ? 'other amount' : D.prices[p.plan].name) + ', ' + how[p.method] + '. <b' + (p.status === 'paid' ? '' : ' class="late"') + '>' + st[p.status] + '</b>' + (p.problem ? ' ' + esc(p.problem) : '') + '<br><span class="when">' + new Date(p.created).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ', ' + esc(p.by_name) + (p.receipt ? ', Square ' + esc(p.receipt) : '') + '</span></li>').join('') || '<li class="when">No payments yet.</li>';
+    $('pays').innerHTML = g.payments.map(p => '<li><b>' + money(p.cents) + '</b> ' + esc(p.plan === 'fines' ? 'only fines' : p.plan === 'other' ? 'other amount' : D.prices[p.plan].name) + (p.fines && p.plan !== 'fines' ? ' and ' + money(p.fines) + ' fines' : '') + ', ' + how[p.method] + '. <b' + (p.status === 'paid' ? '' : ' class="late"') + '>' + st[p.status] + '</b>' + (p.problem ? ' ' + esc(p.problem) : '') + '<br><span class="when">' + new Date(p.created).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ', ' + esc(p.by_name) + (p.receipt ? ', Square ' + esc(p.receipt) : '') + '</span></li>').join('') || '<li class="when">No payments yet.</li>';
   }
   const all = async () => { D = await call('/staff/checkin?q=' + encodeURIComponent($('q').value.trim())); };
   let turn = 0;
@@ -319,14 +322,14 @@
   }
   async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center', behavior: 'instant' }); } if (b) b.disabled = false; }
   const post = b => call('/staff/checkin', b);
-  const got = g => { G = g; drawOne(); if (g.problem) fail(new Error(g.problem)); };
+  const got = g => { const was = owed(); G = g; if (owed() !== was) payBox($('payF')); drawOne(); if (g.problem) fail(new Error(g.problem)); };
   let typing; $('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => all().then(drawList).catch(fail), 300); });
   $('newF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => {
     try { await post({ action: 'checkIn', guest: newId, details: read(f), bunk: f.elements.bunk.value, pay: readPay(f) }); }
     catch (x) { await all().catch(() => {}); bunks(f.elements.bunk); throw x; } // what is typed stays; the free bunks are up to date again
     f.reset(); $('newD').innerHTML = ''; location.hash = newId;
   }); });
-  $('payF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { const g = await post({ action: 'pay', guest: G.id, pay: readPay(f) }); f.reset(); payBox(f); got(g); window.scrollTo({ top: 0 }); }); });
+  $('payF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { const g = await post({ action: 'pay', guest: G.id, pay: readPay(f) }); f.reset(); got(g); payBox(f); window.scrollTo({ top: 0 }); }); });
   $('editF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { got(await post({ action: 'save', guest: G.id, details: read(f), paid_until: f.elements.paid_until ? f.elements.paid_until.value : undefined })); f.hidden = true; }); });
   $('editX').addEventListener('click', () => { $('editF').hidden = true; });
   $('moveF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { try { got(await post({ action: 'move', guest: G.id, bunk: f.elements.bunk.value })); f.hidden = true; } finally { await all(); bunks(f.elements.bunk); } }); });
@@ -336,7 +339,7 @@
     if (a === 'move') { bunks($('moveF').elements.bunk); $('moveF').hidden = false; $('moveF').elements.bunk.focus(); return; }
     if (a === 'showId') return act(b, async () => { $('idNo').textContent = (await post({ action: a, guest: G.id })).id_number; });
     if (a === 'leave' && !confirm('Check out ' + G.name + '? Bunk ' + G.bunk.number + ' is free right away.')) return;
-    if (a === 'forget' && !confirm('Delete the ID, phone and other details of ' + G.name + '? The payments are kept. This cannot be undone.')) return;
+    if (a === 'forget' && !confirm('Delete the ID, phone and other details of ' + G.name + '? The payments are kept' + (owed() ? ', but the unpaid fines of ' + money(owed()) + ' are dropped' : '') + '. This cannot be undone.')) return;
     act(b, async () => { const g = await post({ action: a, guest: G.id, pay: wait && wait.id }); if (a === 'forget') location.hash = ''; else got(g); });
   });
   // while the card terminal is asking, look every 3 seconds whether it is paid

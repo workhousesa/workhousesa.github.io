@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://workers-home.megabitzco.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
+<script src="api.js"></script>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/png" href="app/icon-192.png">
+<title>For our donors · The Work House of San Antonio</title>
+<meta name="theme-color" content="#0d1f3a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="house.css">
+</head>
+<body>
+<div id="login" hidden><div class="door">
+  <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>The Work House of San Antonio</div>
+  <h1>See what your gift keeps open.</h1><p class="lead">A private page for our donors, with our real numbers.</p>
+  <form id="f"><p class="err" id="err" role="alert" hidden></p>
+    <label>User name (your email)<input name="user" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" required></label>
+    <label>Passcode<input name="passcode" type="password" autocomplete="current-password" maxlength="60" required></label>
+    <button class="btn" type="submit">Open my page</button></form>
+  <p class="small">Your login came by email. Lost it? Call <a href="tel:+12108367736">(210) 836-7736</a> and we will send a new one.</p>
+</div></div>
+<div id="page" hidden>
+  <p class="pre" id="pre" hidden>Preview. This is what donors see after they log in.</p>
+  <header class="hero"><div class="wrap">
+    <div class="bar"><div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>The Work House</div><button class="btn quiet" type="button" id="out">Log out</button></div>
+    <div class="hgrid"><div><p class="hi" id="hi"></p><h1 id="head"></h1><p class="lead" id="lead"></p></div>
+      <div class="house" id="house"><div class="wins" id="wins" role="img"></div><p class="hcap"><span>Each lit window is a bunk taken tonight</span><b id="wcap"></b></p></div></div>
+  </div></header>
+  <main>
+    <div class="wrap"><div class="nums" id="nums"></div></div>
+    <section class="s" id="flow"><div class="wrap"><h2>Money in and money out</h2><p class="sub" id="flowSub"></p><div class="legend"><span><i style="background:#005ea2"></i>Money in</span><span><i style="background:#d97706"></i>Money out</span></div>
+      <div class="plot" id="plot"></div><details><summary>See the numbers in a table</summary><table id="flowT"></table></details></div></section>
+    <section class="s" id="costs"><div class="wrap two"><div><h2>What it costs to keep the doors open</h2><p class="sub">Expenses by kind, over the months shown above.</p><div id="cats"></div></div><div id="recentBox"><h2>Latest expenses</h2><p class="sub">The most recent bills and purchases.</p><table id="recent"></table></div></div></section>
+    <section class="s rep" id="reps"><div class="wrap"><h2>What the building needs</h2><p class="sub" id="repSub"></p><div class="need" id="need"></div><div class="fixed" id="fixed"></div></div></section>
+    <section class="s news" id="news"><div class="wrap"><h2 style="margin-bottom:28px">Updates from the house</h2><div id="ups"></div></div></section>
+    <div class="give"><div class="wrap"><h2>Keep the lights on for the next man who knocks.</h2><p>We get no government help. Gifts go to the house and the men who sleep in it.</p><a class="btn" href="involved.html?why=donate#reach">Give again</a></div></div>
+  </main>
+  <footer><div class="wrap"><p id="src"></p><p>The Work House of San Antonio, 1000 Fredericksburg Rd, San Antonio, TX 78201, (210) 836-7736</p></div></footer>
+</div>
+<script src="house.js"></script>
+</body>
+</html>

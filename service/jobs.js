@@ -35,10 +35,22 @@
 //                                        brivoStart {key, client, secret}: answers {url}, Brivo's own login page | brivoCheck | brivoRemove |
 //                                        brevoSave {key} | brevoSender {sender} | brevoCheck | brevoRemove
 //   GET  /staff/cameras                  manager only: the cameras;  POST {action: save {id?, name, place, url} | remove {id}}
+//   GET  /staff/donors                   manager: everything behind the donors' page;  POST /staff/donors {action} changes it, see donorDesk()
+//   GET  /staff/stays?q&from&to&show&skip  every check-in and check-out with its day and time; all=1 gives them all, to download
+//   GET  /staff/accounting?year&fresh    the books: Square's sales and tax, expenses, payroll, tax reserve, day by day and month by month
+//   POST /staff/accounting {action}      expense | tax | cat | remove | fileRemove | payroll | payrollPaid | payrollRemove | move | percent | count, see bookDesk()
+//   GET  /staff/accounting/hours?from&to the hours worked, from Square, to fill in a payroll record
+//   POST /staff/accounting/file?for&name a receipt (the picture or PDF itself is the body);  GET ?id gives it back
+//   POST /donors/login {user, passcode}  a donor logs in on donors.html: answers {token}. That token opens nothing of the staff pages
+//   GET  /donors/stats                   the numbers for donors.html: sums only, never a name of a resident. For the owner (owner.html) also the reports in full
+//   GET  /staff/residents                every bunk with the name and phone number of who has it now, nothing else
+//   POST /staff/residents {action: left, id, since}   the resident left: makes the bunk free. Cannot add or delete bunks
+//                                        {action: fine, id, since, fine, cents, key}  charges the person in this bunk a fine; it is paid with or before the next rent
 //   GET  /staff/bunks                    every bunk: free, taken (by whom) or out of use. The manager also gets the last 50 stays that ended
 //   POST /staff/bunks {action: update, id}   emails the person in this bunk their bunk number and paid day, through Brevo
 //   POST /staff/bunks {action}           manager only: add {place, from, to} | removeMany {place, from, to} |
-//                                        give {id, name, note} | save {id, name, note} | free {id} | out {id, note} | back {id} | remove {id}
+//                                        give {id, name, note} | save {id, name, note} | free {id} | out {id, note} | back {id} | remove {id} |
+//                                        fineAdd {name, amount} | fineRemove {id} (no longer a choice) | fineDrop {id} (someone does not have to pay it)
 //   POST /staff/reports/<id> {action}    action: email (try the email again) | change {data, why, seen}, manager only
 // Manager only:
 //   POST /staff/jobs {job, until}        adds a job straight to the board;  /staff/jobs/<id> {action: edit, job, until} changes one
@@ -105,9 +117,13 @@ const PAGES = [
   { key: "bunkadmin", file: "staff-bunkadmin.html", name: "Bunks", manager: true },
   { key: "checkin", file: "staff-checkin.html", name: "Check-in", about: "Check people in and out, take their ID details, give them a bunk and take payments" },
   { key: "remote", file: "staff-remote.html", name: "Remote", manager: true },
+  { key: "donors", file: "staff-donors.html", name: "Donors", manager: true },
+  { key: "accounting", file: "staff-accounting.html", name: "Accounting", about: "See all the money: sales and tax from Square, expenses, receipts, everyone's pay, and profit. They can add and remove records" },
   { key: "cameras", file: "staff-cameras.html", name: "Cameras", manager: true },
   { key: "connect", file: "staff-connect.html", name: "Connections", manager: true },
   { key: "bunks", file: "staff-bunks.html", name: "Bunks", about: "See every bunk, which numbers are free and who has the others. They cannot change a bunk" },
+  { key: "stays", file: "staff-stays.html", name: "Check-ins and outs", about: "See the day and time everyone checked in and out, and who did it. They cannot change anything" },
+  { key: "residents", file: "staff-residents.html", name: "Residents", about: "See who lives in each bunk now, with their phone number, give fines, and clear a bunk when the resident left. They cannot add or delete bunks" },
   { key: "jobs", file: "staff-jobs.html", name: "Job posts", about: "Approve, turn down and take down jobs" },
   { key: "incident", file: "staff-report.html?kind=incident", name: "Incident report", about: "Write and send an incident report" },
   { key: "daily", file: "staff-report.html?kind=daily", name: "Daily report", about: "Write and send a daily report" },
@@ -165,6 +181,11 @@ export class JobStore {
     // the assignments of a position: [{id, text}] (added later too)
     if (!this.sql.exec("PRAGMA table_info(groups)").toArray().some(c => c.name === "tasks"))
       this.sql.exec("ALTER TABLE groups ADD COLUMN tasks TEXT NOT NULL DEFAULT '[]'");
+    // positions are the job titles of Square: square is the id of the job there (null: made here before, or no longer in Square),
+    // chosen = 0 until the manager picked its pages. Until then people keep the position they had
+    if (!this.sql.exec("PRAGMA table_info(groups)").toArray().some(c => c.name === "square")) {
+      this.sql.exec("ALTER TABLE groups ADD COLUMN square TEXT"); this.sql.exec("ALTER TABLE groups ADD COLUMN chosen INTEGER NOT NULL DEFAULT 1");
+    }
     // supplies: separate inventories, their items, and everything that was ever put on the reorder list. A reorder
     // keeps the names it had, so it still reads right after an item or inventory is renamed or removed.
     // status: open (must be ordered) | ordered | done (arrived) | cancelled
@@ -174,6 +195,22 @@ export class JobStore {
       id TEXT PRIMARY KEY, item TEXT NOT NULL, item_name TEXT NOT NULL, list_name TEXT NOT NULL, qty TEXT, note TEXT,
       status TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL,
       ordered_by TEXT, ordered INTEGER, ended_by TEXT, ended INTEGER)`);
+    // for the donors' page. ledger: money the manager writes down by hand, kind in | out. repairs: state needed | working | done
+    this.sql.exec("CREATE TABLE IF NOT EXISTS donors (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE, salt TEXT NOT NULL, hash TEXT NOT NULL, created INTEGER NOT NULL, mailed INTEGER, last INTEGER, visits INTEGER NOT NULL DEFAULT 0, role TEXT NOT NULL DEFAULT 'donor')"); // role donor | owner
+    this.sql.exec("CREATE TABLE IF NOT EXISTS ledger (id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, cat TEXT NOT NULL, what TEXT NOT NULL, cents INTEGER NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL)");
+    // for the Accounting page. sub is which tax it was (cat Taxes), period the year an income tax payment is for.
+    // A payroll record puts its own two lines in the ledger, "<id>:w" the wages and "<id>:t" the taxes the house pays on top
+    if (!this.sql.exec("PRAGMA table_info(ledger)").toArray().some(c => c.name === "sub")) { this.sql.exec("ALTER TABLE ledger ADD COLUMN sub TEXT"); this.sql.exec("ALTER TABLE ledger ADD COLUMN period TEXT"); }
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS payroll (id TEXT PRIMARY KEY, day TEXT NOT NULL, start TEXT NOT NULL, stop TEXT NOT NULL, gross INTEGER NOT NULL, income INTEGER NOT NULL, theirs INTEGER NOT NULL, ours INTEGER NOT NULL,
+      jobless INTEGER NOT NULL, paid TEXT, by_name TEXT NOT NULL, created INTEGER NOT NULL)`); // income tax and theirs were kept back from the pay; ours and jobless come on top; paid is the day the taxes went out
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reserve (id TEXT PRIMARY KEY, day TEXT NOT NULL, cents INTEGER NOT NULL, what TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL)"); // below zero: taken out
+    this.sql.exec("CREATE TABLE IF NOT EXISTS counts (day TEXT PRIMARY KEY, cents INTEGER NOT NULL, note TEXT NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL)"); // the cash someone counted at the end of a day
+    // receipts, cut in parts because one value in this database can be at most 2 MB. owner is the ledger line or payroll record
+    this.sql.exec("CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, by_name TEXT NOT NULL, created INTEGER NOT NULL)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS files_owner ON files (owner)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS file_parts (file TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (file, n))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS repairs (id TEXT PRIMARY KEY, title TEXT NOT NULL, about TEXT NOT NULL, cost INTEGER NOT NULL, have INTEGER NOT NULL, urgent INTEGER NOT NULL, state TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS updates (id TEXT PRIMARY KEY, day TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, mailed INTEGER)");
     // links: the keys of other services (square, brivo), scrambled before they get here; info is what was found there
     this.sql.exec("CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, keys TEXT NOT NULL, info TEXT, problem TEXT, checked INTEGER NOT NULL)");
     // messages from the manager. grp is the position it is for, null for everyone; reads is who pressed "I read it"
@@ -189,6 +226,13 @@ export class JobStore {
     // status: waiting (the card terminal is asking) | paid | cancelled (nothing was charged)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, guest TEXT NOT NULL, name TEXT NOT NULL, plan TEXT NOT NULL, cents INTEGER NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL,
       until TEXT, device TEXT, checkout TEXT, receipt TEXT, problem TEXT, team TEXT, by_name TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER)`);
+    // the part of a payment that was for fines (added later); cents is always the whole amount
+    if (!this.sql.exec("PRAGMA table_info(payments)").toArray().some(c => c.name === "fines")) this.sql.exec("ALTER TABLE payments ADD COLUMN fines INTEGER NOT NULL DEFAULT 0");
+    // fine_types: the fines the manager made. fines: the ones people got, with the name and amount of that moment.
+    // state: open (must be paid with or before the next rent) | paid | removed. payment is the one that pays it, also while that one is waiting
+    this.sql.exec("CREATE TABLE IF NOT EXISTS fine_types (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, cents INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS fines (id TEXT PRIMARY KEY, guest TEXT NOT NULL, name TEXT NOT NULL, bunk TEXT NOT NULL, what TEXT NOT NULL, cents INTEGER NOT NULL, state TEXT NOT NULL, payment TEXT, by_name TEXT NOT NULL, created INTEGER NOT NULL)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS fines_guest ON fines (guest, state)");
     this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_waiting ON payments (guest) WHERE status = 'waiting'");
     this.sql.exec("CREATE TABLE IF NOT EXISTS stays (id TEXT PRIMARY KEY, bunk TEXT NOT NULL, place TEXT NOT NULL, number INTEGER NOT NULL, name TEXT NOT NULL, started INTEGER NOT NULL, by_name TEXT NOT NULL, ended INTEGER, ended_by TEXT)");
     this.sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_reorder ON reorders (item) WHERE status IN ('open', 'ordered')");
@@ -233,6 +277,7 @@ export class JobStore {
     }
     const b = one("SELECT * FROM bunks WHERE id = ?", a.id);
     if (!b) return { error: "That bunk is no longer there." };
+    if (a.action === "free" && a.since !== undefined && (b.state !== "taken" || b.since !== a.since)) return { error: `Bunk ${b.number} was just changed. Please look again.` }; // someone else may live there by now
     // each step only from the state it fits, so a bunk can never be given to two people
     const from = { give: ["free"], save: ["taken"], free: ["taken"], out: ["free"], back: ["out"], remove: ["free", "out"] }[a.action];
     if (!from) return { error: "unknown action" };
@@ -260,15 +305,17 @@ export class JobStore {
     return { ok: true, what: a.action === "free" ? `Made ${label(b)} free, it was ${b.name}'s` : a.action === "out" ? `Took ${label(b)} out of use` : `Put ${label(b)} back in use` };
   }
   // the team as Square has it now. Someone who already had a login here keeps it, with the same password and position
-  team(list) {
-    const all = () => this.sql.exec("SELECT * FROM people WHERE id != 'manager'").toArray(), groups = this.sql.exec("SELECT id, name FROM groups").toArray(), added = [], off = [];
-    const only = l => l.length === 1 ? l[0] : null, same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  team(list, titles = [], complete = false) {
+    const all = () => this.sql.exec("SELECT * FROM people WHERE id != 'manager'").toArray(), added = [], off = [];
+    const groups = this.titles(titles, complete), only = l => l.length === 1 ? l[0] : null, same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
     for (const t of list) {
       const now = all(), free = now.filter(p => !p.square);
       const p = now.find(p => p.square === t.square) || (t.active && (only(free.filter(p => same(p.email, t.email))) || only(free.filter(p => same(p.phone, t.phone))) || only(free.filter(p => same(p.name, t.name)))));
-      const grp = groups.find(g => same(g.name, t.job))?.id || null; // a job in Square with the name of a position gives that position
+      const title = t.job ? groups.find(g => g.square && g.square === t.jobId) || groups.find(g => same(g.name, t.job)) : null; // the job title in Square is the position
+      // no title any more: no position any more. Someone who never had a title keeps what was given here
+      const grpOf = p => title ? (title.chosen || !p || !p.grp ? title.id : p.grp) : t.job || !p || p.job ? null : p.grp, grp = grpOf(p);
       if (p) {
-        this.sql.exec("UPDATE people SET square = ?, name = ?, phone = ?, email = ?, job = ?, off = ?, grp = COALESCE(grp, ?) WHERE id = ?", t.square, t.name, t.phone, t.email, t.job, t.active ? 0 : 1, p.square ? null : grp, p.id);
+        this.sql.exec("UPDATE people SET square = ?, name = ?, phone = ?, email = ?, job = ?, off = ?, grp = ? WHERE id = ?", t.square, t.name, t.phone, t.email, t.job, t.active ? 0 : 1, grp, p.id);
         if (!t.active && !p.off) off.push(p);
       } else if (t.active) {
         let login = t.name.toLowerCase(), n = 2;
@@ -281,18 +328,69 @@ export class JobStore {
     for (const p of off) this.sql.exec("DELETE FROM sessions WHERE who = ?", p.id);
     return { added, off: off.map(p => p.name) };
   }
+  // a position for every job title in Square; answers all positions. complete: this is the whole list, so what is missing is gone there
+  titles(list, complete) {
+    const all = () => this.sql.exec("SELECT id, name, square, chosen FROM groups").toArray(), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    if (complete) for (const g of all()) if (g.square && !list.some(t => t.id === g.square)) this.sql.exec("UPDATE groups SET square = NULL WHERE id = ?", g.id);
+    for (const t of list) {
+      const now = all(), mine = now.find(g => g.square === t.id), named = now.find(g => same(g.name, t.title));
+      if (mine) { if (mine.name !== t.title && (!named || named === mine)) this.sql.exec("UPDATE groups SET name = ? WHERE id = ?", t.title, mine.id); }
+      else if (!named) this.sql.exec("INSERT INTO groups (id, name, pages, square, chosen) VALUES (?, ?, '[]', ?, 0)", crypto.randomUUID(), t.title, t.id);
+      else if (!named.square) this.sql.exec("UPDATE groups SET square = ? WHERE id = ?", t.id, named.id);
+    }
+    return all();
+  }
   // check-in. guest() is everything about one person, with the bunk they have now
   guest(id) {
     const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0], g = one("SELECT * FROM guests WHERE id = ?", id);
     if (!g) return null;
-    return { ...g, bunk: one("SELECT id, place, number, since FROM bunks WHERE guest = ?", id) || null, payments: this.sql.exec("SELECT * FROM payments WHERE guest = ? ORDER BY created DESC", id).toArray() };
+    return { ...g, bunk: one("SELECT id, place, number, since FROM bunks WHERE guest = ?", id) || null, payments: this.sql.exec("SELECT * FROM payments WHERE guest = ? ORDER BY created DESC", id).toArray(),
+      fines: this.sql.exec("SELECT id, what, cents, bunk, by_name, created FROM fines WHERE guest = ? AND state = 'open' ORDER BY created", id).toArray() };
+  }
+  owed(guest) { return this.sql.exec("SELECT COALESCE(SUM(cents), 0) AS n FROM fines WHERE guest = ? AND state = 'open'", guest).one().n; }
+  // unpaid fines go along with every payment, so rent is never taken without them. p.fines is what the page showed for fines
+  finesNo(guest, p) {
+    const n = this.owed(guest);
+    if (this.sql.exec("SELECT id FROM payments WHERE id = ?", p.id).toArray().length) return "";
+    if (n !== p.fines) return `The fines of this person changed, they are now ${dollars(n)}. Fines must be paid with the rent. Please open this page again and look at the amount.`;
+    return p.plan === "fines" && !n ? "There are no fines to pay." : "";
+  }
+  // a fine for whoever has this bunk now, or taking one away
+  fine(a) {
+    const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0];
+    if (a.action === "typeAdd") {
+      if (one("SELECT id FROM fine_types WHERE name = ?", a.name)) return { error: "There is already a fine with that name." };
+      if (one("SELECT COUNT(*) AS n FROM fine_types").n >= 30) return { error: "There is room for 30 fines. Delete one first." };
+      this.sql.exec("INSERT INTO fine_types (id, name, cents) VALUES (?, ?, ?)", crypto.randomUUID(), a.name, a.cents);
+      return { ok: true, what: `Added the fine ${a.name}, ${dollars(a.cents)}` };
+    }
+    if (a.action === "typeRemove") {
+      const t = one("SELECT * FROM fine_types WHERE id = ?", a.type); if (!t) return { ok: true };
+      this.sql.exec("DELETE FROM fine_types WHERE id = ?", t.id); return { ok: true, what: `Deleted the fine ${t.name}` };
+    }
+    if (a.action === "drop") {
+      const f = one("SELECT * FROM fines WHERE id = ?", a.id);
+      if (!f || f.state !== "open") return { error: "That fine is already paid or removed." };
+      if (f.payment) return { error: "A payment for this fine is waiting. Finish or cancel it on the Check-in page first." };
+      this.sql.exec("UPDATE fines SET state = 'removed' WHERE id = ?", f.id);
+      return { ok: true, what: `Took away the fine of ${f.name}: ${f.what}, ${dollars(f.cents)}` };
+    }
+    if (one("SELECT id FROM fines WHERE id = ?", a.id)) return { ok: true }; // the same press sent twice
+    const b = one("SELECT * FROM bunks WHERE id = ?", a.bunk), t = one("SELECT * FROM fine_types WHERE id = ?", a.type);
+    if (!b || b.state !== "taken" || b.since !== a.since) return { error: "This bunk was just changed. Please look again." };
+    if (!b.guest) return { error: `${b.name} was not checked in on the Check-in page, so there is nobody to charge. Check them in first.` };
+    if (!t || t.cents !== a.cents) return { error: "That fine was just changed. Please look again." };
+    this.sql.exec("INSERT INTO fines (id, guest, name, bunk, what, cents, state, by_name, created) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)", a.id, b.guest, b.name, b.number + (b.place ? ", " + b.place : ""), t.name, t.cents, a.by, Date.now());
+    return { ok: true, what: `Fined ${b.name}, bunk ${b.number}${b.place ? ` (${b.place})` : ""}: ${t.name}, ${dollars(t.cents)}` };
   }
   addPayment(g, p, by) {
     const now = Date.now(), old = this.sql.exec("SELECT guest FROM payments WHERE id = ?", p.id).toArray()[0];
     if (old) return old.guest === g.id ? "" : "Please try again.";
     if (this.sql.exec("SELECT id FROM payments WHERE guest = ? AND status = 'waiting'", g.id).toArray().length) return "A card payment is still waiting. Finish or cancel that one first.";
-    this.sql.exec("INSERT INTO payments (id, guest, name, plan, cents, method, status, until, device, receipt, team, by_name, created) VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)",
-      p.id, g.id, g.name, p.plan, p.cents, p.method, p.until, p.device, p.receipt, p.team || null, by, now);
+    const no = this.finesNo(g.id, p); if (no) return no;
+    this.sql.exec("INSERT INTO payments (id, guest, name, plan, cents, method, status, until, device, receipt, team, by_name, created, fines) VALUES (?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?)",
+      p.id, g.id, g.name, p.plan, p.cents + p.fines, p.method, p.until, p.device, p.receipt, p.team || null, by, now, p.fines);
+    this.sql.exec("UPDATE fines SET payment = ? WHERE guest = ? AND state = 'open'", p.id, g.id);
     if (p.method === "square") this.settle(p.id, "paid");
     return "";
   }
@@ -301,7 +399,8 @@ export class JobStore {
     const p = this.sql.exec("SELECT * FROM payments WHERE id = ? AND status = 'waiting'", id).toArray()[0];
     if (!p) return false;
     this.sql.exec("UPDATE payments SET status = ?, done = ?, receipt = COALESCE(?, receipt), problem = ? WHERE id = ?", status, Date.now(), receipt || null, problem || null, id);
-    if (status === "paid") {
+    this.sql.exec(status === "paid" ? "UPDATE fines SET state = 'paid' WHERE payment = ? AND state = 'open'" : "UPDATE fines SET payment = NULL WHERE payment = ? AND state = 'open'", id);
+    if (status === "paid" && p.plan !== "fines") { // paying only fines gives no extra time
       const g = this.sql.exec("SELECT paid_until FROM guests WHERE id = ?", p.guest).toArray()[0];
       if (g) this.sql.exec("UPDATE guests SET paid_until = ? WHERE id = ?", p.plan === "other" ? p.until : paidTo(g.paid_until || localDay(), p.plan), p.guest);
     }
@@ -316,6 +415,7 @@ export class JobStore {
         if (g.payments.some(p => p.id === a.pay.id)) return { ok: true, again: true };
         return { error: `${g.name} already has bunk ${g.bunk.number}.` };
       }
+      const no = this.finesNo(a.guest, a.pay); if (no) return { error: no }; // fines from an earlier stay
       if (!g && !d.id_number) return { error: "Please type the ID number." };
       const r = this.bunk({ action: "give", id: a.bunk, name: d.name, note: "", by: a.by, guest: a.guest });
       if (r.error) return r.error.startsWith("This bunk") || r.error.startsWith("Bunk ") ? { error: "That bunk was just taken. Please choose another one.", bunk: true } : r;
@@ -335,6 +435,7 @@ export class JobStore {
     if (a.action === "forget") {
       if (g.bunk) return { error: "Check this person out first." };
       this.sql.exec("DELETE FROM guests WHERE id = ?", g.id);
+      this.sql.exec("UPDATE fines SET state = 'removed' WHERE guest = ? AND state = 'open'", g.id);
       return { ok: true, what: "Deleted the details of " + g.name };
     }
     if (!g.bunk) return { error: `${g.name} is not checked in.` };
@@ -350,6 +451,115 @@ export class JobStore {
       return { ok: true, what: `Moved ${g.name} from bunk ${g.bunk.number} to bunk ${to.number}` };
     }
     return { error: "unknown action" };
+  }
+  // what hangs on a line of the books goes with it: its receipts, and what was taken from the tax reserve for it
+  dropLine(id) {
+    this.sql.exec("DELETE FROM file_parts WHERE file IN (SELECT id FROM files WHERE owner = ?)", id); this.sql.exec("DELETE FROM files WHERE owner = ?", id); this.sql.exec("DELETE FROM reserve WHERE id = ?", id + ":r");
+  }
+  // the Accounting page. what goes in the log comes back as {what}
+  books(a) {
+    const all = (q, ...x) => this.sql.exec(q, ...x).toArray(), one = (q, ...x) => all(q, ...x)[0], run = (q, ...x) => { this.sql.exec(q, ...x); }, now = Date.now();
+    const takeOut = (id, day, cents, what) => run("INSERT OR IGNORE INTO reserve (id, day, cents, what, by_name, created) VALUES (?, ?, ?, ?, ?, ?)", id + ":r", day, -cents, what, a.by, now);
+    if (a.do === "all") {
+      const from = a.year + "-01-01", to = a.year + "-12-31", days = {}, on = d => days[d] ||= { cash: 0, card: 0, rcash: 0, rcard: 0, reports: 0 }, sales = {};
+      for (const p of all("SELECT method, cents, done FROM payments WHERE status = 'paid'")) {
+        const d = houseDay(p.done); sales[d.slice(0, 7)] = (sales[d.slice(0, 7)] || 0) + p.cents;
+        if (d >= from && d <= to) on(d)[p.method === "cash" ? "cash" : "card"] += p.cents;
+      }
+      // a daily report can be written the day after, so look a little wider and go by the date in the report
+      for (const r of all("SELECT * FROM reports WHERE kind = 'daily' AND created >= ? AND created < ?", Date.parse(from) - 2 * DAY, Date.parse(to) + 9 * DAY)) {
+        const d = JSON.parse(this.withEdits(r).data), c = v => Math.round((Number(v) || 0) * 100);
+        if (d.date >= from && d.date <= to) { const x = on(d.date); x.rcash += c(d.cash); x.rcard += c(d.card); x.reports++; }
+      }
+      return { days, sales, counts: all("SELECT * FROM counts WHERE day BETWEEN ? AND ?", from, to), rows: all("SELECT * FROM ledger WHERE day BETWEEN ? AND ? ORDER BY day DESC, created DESC", from, to),
+        sums: all("SELECT substr(day, 1, 7) AS m, kind, cat, sub, SUM(cents) AS cents FROM ledger GROUP BY 1, 2, 3, 4"), incomePaid: all("SELECT COALESCE(period, substr(day, 1, 4)) AS y, SUM(cents) AS cents FROM ledger WHERE sub = 'Income tax' GROUP BY 1"),
+        payroll: all("SELECT * FROM payroll WHERE day BETWEEN ? AND ? OR paid IS NULL ORDER BY day DESC, created DESC", from, to), owed: one("SELECT COALESCE(SUM(income + theirs + ours + jobless), 0) AS n FROM payroll WHERE paid IS NULL").n,
+        moves: all("SELECT * FROM reserve ORDER BY day DESC, created DESC LIMIT 100"), saved: one("SELECT COALESCE(SUM(cents), 0) AS n FROM reserve").n,
+        files: all("SELECT id, owner, name, type, size FROM files WHERE owner IN (SELECT id FROM ledger WHERE day BETWEEN ? AND ?) OR owner IN (SELECT id FROM payroll WHERE day BETWEEN ? AND ? OR paid IS NULL) ORDER BY created", from, to, from, to) };
+    }
+    if (a.do === "line") {
+      run("INSERT OR IGNORE INTO ledger (id, day, kind, cat, what, cents, by_name, created, sub, period) VALUES (?, ?, 'out', ?, ?, ?, ?, ?, ?, ?)", a.id, a.day, a.cat, a.what, a.cents, a.by, now, a.sub || null, a.period || null);
+      if (a.fromReserve) takeOut(a.id, a.day, a.cents, "Paid " + a.sub);
+      return { ok: true, what: `Wrote down ${a.sub ? "a tax payment" : "an expense"}: ${a.sub || a.cat}, ${a.what}, ${dollars(a.cents)}` };
+    }
+    if (a.do === "cat") {
+      const l = one("SELECT * FROM ledger WHERE id = ? AND kind = 'out' AND cat NOT IN ('Taxes', 'Payroll tax') AND instr(id, ':') = 0", a.id); if (!l) return { error: "The kind of this one cannot be changed." };
+      run("UPDATE ledger SET cat = ? WHERE id = ?", a.cat, a.id); return { ok: true, what: `Moved ${l.what} from ${l.cat} to ${a.cat}` };
+    }
+    if (a.do === "remove") {
+      const l = one("SELECT * FROM ledger WHERE id = ?", a.id); this.dropLine(a.id); run("DELETE FROM ledger WHERE id = ?", a.id);
+      return { ok: true, what: l && `Removed from the books: ${l.day}, ${l.sub || l.cat}, ${l.what}, ${dollars(l.cents)}` };
+    }
+    if (a.do === "fileRemove") { const f = one("SELECT * FROM files WHERE id = ?", a.id); run("DELETE FROM file_parts WHERE file = ?", a.id); run("DELETE FROM files WHERE id = ?", a.id); return { ok: true, what: f && "Removed the receipt " + f.name }; }
+    if (a.do === "payroll") {
+      if (one("SELECT id FROM payroll WHERE id = ?", a.id)) return { ok: true };
+      run("INSERT INTO payroll (id, day, start, stop, gross, income, theirs, ours, jobless, by_name, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", a.id, a.day, a.start, a.stop, a.gross, a.income, a.theirs, a.ours, a.jobless, a.by, now);
+      const add = (end, cat, what, cents) => cents && run("INSERT OR IGNORE INTO ledger (id, day, kind, cat, what, cents, by_name, created) VALUES (?, ?, 'out', ?, ?, ?, ?, ?)", a.id + end, a.day, cat, what, cents, a.by, now);
+      add(":w", "Staff pay", `Wages ${a.start} to ${a.stop}`, a.gross); add(":t", "Payroll tax", `Payroll taxes ${a.start} to ${a.stop}`, a.ours + a.jobless);
+      return { ok: true, what: `Added a payroll record: ${a.start} to ${a.stop}, wages ${dollars(a.gross)}` };
+    }
+    if (a.do === "payrollPaid" || a.do === "payrollRemove") {
+      const p = one("SELECT * FROM payroll WHERE id = ?", a.id); if (!p) return { error: "That payroll record is no longer there." };
+      const tax = p.income + p.theirs + p.ours + p.jobless, name = `the payroll record ${p.start} to ${p.stop}`;
+      if (a.do === "payrollRemove") { this.dropLine(a.id); run("DELETE FROM payroll WHERE id = ?", a.id); run("DELETE FROM ledger WHERE id IN (?, ?)", a.id + ":w", a.id + ":t"); return { ok: true, what: "Removed " + name }; }
+      if (a.day && a.day < p.day) return { error: "That day is before the payday." };
+      run("DELETE FROM reserve WHERE id = ?", a.id + ":r"); run("UPDATE payroll SET paid = ? WHERE id = ?", a.day || null, a.id);
+      if (a.day && a.fromReserve) takeOut(a.id, a.day, tax, "Paid payroll taxes");
+      return { ok: true, what: a.day ? `Wrote down that the taxes of ${name} were paid: ${dollars(tax)}` : `The taxes of ${name} are not paid yet after all` };
+    }
+    if (a.do === "move") { run("INSERT OR IGNORE INTO reserve (id, day, cents, what, by_name, created) VALUES (?, ?, ?, ?, ?, ?)", a.id, a.day, a.cents, a.cents > 0 ? "Set aside" : "Taken out", a.by, now); return { ok: true, what: `${a.cents > 0 ? "Set aside for taxes" : "Took from the tax reserve"}: ${dollars(Math.abs(a.cents))}` }; }
+    if (a.do === "count") {
+      run("INSERT INTO counts (day, cents, note, by_name, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (day) DO UPDATE SET cents = excluded.cents, note = excluded.note, by_name = excluded.by_name, created = excluded.created", a.day, a.cents, a.note, a.by, now);
+      return { ok: true, what: `Counted the cash of ${a.day}: ${dollars(a.cents)}` };
+    }
+    return { error: "unknown action" };
+  }
+  // a receipt comes in and goes out as it is, not as text
+  keepFile(a, data) {
+    const one = (q, ...x) => this.sql.exec(q, ...x).toArray()[0];
+    if (one("SELECT id FROM files WHERE id = ?", a.id)) return { ok: true };
+    if (!one("SELECT id FROM ledger WHERE id = ? UNION SELECT id FROM payroll WHERE id = ?", a.owner, a.owner)) return { error: "The record this belongs to is no longer there." };
+    if (one("SELECT COUNT(*) AS n FROM files WHERE owner = ?", a.owner).n >= 10) return { error: "There can be 10 files with one record." };
+    if (one("SELECT COALESCE(SUM(size), 0) AS n FROM files").n + data.byteLength > 3e9) return { error: "The room for receipts is full." };
+    for (let n = 0; n * 1500000 < data.byteLength; n++) this.sql.exec("INSERT INTO file_parts (file, n, data) VALUES (?, ?, ?)", a.id, n, data.slice(n * 1500000, (n + 1) * 1500000));
+    this.sql.exec("INSERT INTO files (id, owner, name, type, size, by_name, created) VALUES (?, ?, ?, ?, ?, ?, ?)", a.id, a.owner, a.name, a.type, data.byteLength, a.by, Date.now());
+    return { ok: true, what: "Added the receipt " + a.name };
+  }
+  // the donors' page. what goes in the log comes back as {what}
+  donor(a) {
+    const all = (q, ...x) => this.sql.exec(q, ...x).toArray(), one = (q, ...x) => all(q, ...x)[0], run = (q, ...x) => { this.sql.exec(q, ...x); };
+    if (a.do === "desk") return { donors: all("SELECT id, name, email, created, mailed, last, visits, role FROM donors ORDER BY role DESC, name"), ledger: all("SELECT * FROM ledger ORDER BY day DESC, created DESC LIMIT 200"), repairs: all("SELECT * FROM repairs ORDER BY state = 'done', urgent DESC, created"), updates: all("SELECT * FROM updates ORDER BY day DESC, created DESC LIMIT 100") };
+    if (a.do === "find") return a.id ? one("SELECT * FROM donors WHERE id = ?", a.id) || null : one("SELECT * FROM donors WHERE email = ?", a.email) || null;
+    if (a.do === "seen") { run("UPDATE donors SET last = ?, visits = visits + 1 WHERE id = ?", Date.now(), a.id); return { ok: true }; }
+    if (a.do === "mailed") { run("UPDATE donors SET mailed = ? WHERE id = ?", Date.now(), a.id); return { ok: true }; }
+    if (a.do === "told") { run("UPDATE updates SET mailed = ? WHERE id = ?", Date.now(), a.id); return { ok: true }; }
+    if (a.do === "stats") {
+      const stays = all("SELECT started, ended FROM stays"), night = s => Math.max(1, Math.round(((s.ended || Date.now()) - s.started) / DAY)), first = Math.min(...stays.map(s => s.started));
+      return { bunks: one("SELECT COUNT(*) AS n FROM bunks WHERE state != 'out'").n, tonight: one("SELECT COUNT(*) AS n FROM bunks WHERE state = 'taken'").n,
+        men: one("SELECT COUNT(DISTINCT name COLLATE NOCASE) AS n FROM stays").n, nights: stays.reduce((t, s) => t + night(s), 0), since: stays.length ? first : null,
+        paid: all("SELECT cents, done FROM payments WHERE status = 'paid' AND done >= ?", a.from), ledger: all("SELECT day, kind, cat, what, cents FROM ledger WHERE day >= ? ORDER BY day DESC, created DESC", a.day),
+        repairs: all("SELECT title, about, cost, have, urgent, state, done FROM repairs ORDER BY state = 'done', urgent DESC, created"), updates: all("SELECT day, title, text FROM updates ORDER BY day DESC, created DESC LIMIT 12"),
+        late: one("SELECT COUNT(*) AS n FROM bunks b JOIN guests g ON g.id = b.guest WHERE g.paid_until IS NULL OR g.paid_until <= ?", localDay()).n, fines: one("SELECT COALESCE(SUM(f.cents), 0) AS n FROM fines f JOIN bunks b ON b.guest = f.guest WHERE f.state = 'open'").n,
+        incidents: one("SELECT COUNT(*) AS n FROM reports WHERE kind = 'incident' AND created >= ?", Date.now() - 30 * DAY).n };
+    }
+    if (a.do === "add") {
+      if (one("SELECT id FROM donors WHERE email = ?", a.email)) return { error: "Someone with that email already has a login. Press Send a new login next to their name." };
+      run("INSERT INTO donors (id, name, email, salt, hash, created, role) VALUES (?, ?, ?, ?, ?, ?, ?)", a.id, a.name, a.email, a.salt, a.hash, Date.now(), a.role);
+      return { ok: true, what: `Gave ${a.role === "owner" ? "an owner" : "a donor"} login to ${a.name}` };
+    }
+    if (a.do === "ledgerAdd") { run("INSERT OR IGNORE INTO ledger (id, day, kind, cat, what, cents, by_name, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", a.id, a.day, a.kind, a.cat, a.what, a.cents, a.by, Date.now()); return { ok: true, what: `Wrote down ${a.kind === "in" ? "money in" : "an expense"}: ${a.cat}, ${a.what}, ${dollars(a.cents)}` }; }
+    if (a.do === "repairSave") {
+      run("INSERT INTO repairs (id, title, about, cost, have, urgent, state, created, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, about = excluded.about, cost = excluded.cost, have = excluded.have, urgent = excluded.urgent, done = CASE WHEN excluded.state = 'done' THEN COALESCE(done, excluded.done) END, state = excluded.state",
+        a.id, a.title, a.about, a.cost, a.have, a.urgent, a.state, Date.now(), a.state === "done" ? Date.now() : null);
+      return { ok: true, what: `Saved the repair ${a.title} for the donors' page` };
+    }
+    if (a.do === "updateSave") { run("INSERT INTO updates (id, day, title, text, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET day = excluded.day, title = excluded.title, text = excluded.text", a.id, a.day, a.title, a.text, Date.now()); return { ok: true, what: "Saved an update for donors: " + a.title }; }
+    if (a.do === "pass") { const d = one("SELECT name FROM donors WHERE id = ?", a.id); if (!d) return { error: "That donor is no longer on the list." }; run("UPDATE donors SET salt = ?, hash = ? WHERE id = ?", a.salt, a.hash, a.id); return { ok: true, what: "Made a new donor passcode for " + d.name }; }
+    const table = { donorRemove: "donors", ledgerRemove: "ledger", repairRemove: "repairs", updateRemove: "updates" }[a.do];
+    if (!table) return { error: "unknown action" };
+    if (table === "ledger") this.dropLine(a.id);
+    const old = one(`SELECT * FROM ${table} WHERE id = ?`, a.id); run(`DELETE FROM ${table} WHERE id = ?`, a.id);
+    return { ok: true, what: old && `Removed from the donors' page: ${old.name || old.title || old.what}` };
   }
   // what is on the reorder list now, with how many are left
   reorders() {
@@ -416,7 +626,13 @@ export class JobStore {
     return { error: "unknown action" };
   }
   async fetch(request) {
+    if (request.headers.has("X-File")) { const data = await request.arrayBuffer(), r = this.keepFile(JSON.parse(decodeURIComponent(request.headers.get("X-File"))), data); return Response.json(r, { status: r.error ? 409 : 200 }); }
     const { op, ...a } = await request.json();
+    if (op === "books") { const r = this.books(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
+    if (op === "file") {
+      const f = this.sql.exec("SELECT name, type FROM files WHERE id = ?", a.id).toArray()[0];
+      return f ? new Response(new Blob(this.sql.exec("SELECT data FROM file_parts WHERE file = ? ORDER BY n", a.id).toArray().map(p => p.data)), { headers: { "Content-Type": f.type } }) : Response.json({ error: "That receipt is no longer there." }, { status: 404 });
+    }
     if (op === "link") return Response.json(this.sql.exec("SELECT * FROM links WHERE id = ?", a.id).toArray()[0] || null);
     if (op === "linkSave") {
       this.sql.exec("INSERT INTO links (id, keys, info, problem, checked) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET keys = excluded.keys, info = COALESCE(excluded.info, info), problem = excluded.problem, checked = excluded.checked", a.id, a.keys, a.info ?? null, a.problem || null, Date.now());
@@ -435,7 +651,7 @@ export class JobStore {
       return Response.json({ ok: true });
     }
     if (op === "cameraRemove") { this.sql.exec("DELETE FROM cameras WHERE id = ?", a.id); return Response.json({ ok: true }); }
-    if (op === "team") return Response.json(this.team(a.list));
+    if (op === "team") return Response.json(this.team(a.list, a.titles, a.complete));
     if (op === "msgSend") { this.sql.exec("INSERT OR IGNORE INTO messages (id, text, grp, grp_name, by_name, created) VALUES (?, ?, ?, ?, ?, ?)", a.id, a.text, a.grp, a.grp_name, a.by, Date.now()); return Response.json({ ok: true }); }
     if (op === "msgDrop") { this.sql.exec("UPDATE messages SET dropped = ? WHERE id = ? AND dropped IS NULL", Date.now(), a.id); return Response.json({ ok: true }); }
     // a message pops up for a week, and not for someone who came later than the message
@@ -454,7 +670,7 @@ export class JobStore {
     }
     if (op === "todayDesk") return Response.json({
       // someone is new on the day of their first payment
-      fresh: this.sql.exec("SELECT p.guest, p.name, p.plan, p.by_name, MIN(p.done) AS done, b.number, b.place FROM payments p LEFT JOIN bunks b ON b.guest = p.guest WHERE p.status = 'paid' GROUP BY p.guest HAVING MIN(p.done) >= ? ORDER BY done DESC", a.week).toArray(),
+      fresh: this.sql.exec("SELECT p.guest, p.name, p.plan, p.by_name, MIN(p.done) AS done, b.number, b.place FROM payments p LEFT JOIN bunks b ON b.guest = p.guest WHERE p.status = 'paid' AND p.plan != 'fines' GROUP BY p.guest HAVING MIN(p.done) >= ? ORDER BY done DESC", a.week).toArray(),
       paid: this.sql.exec("SELECT method, cents, done FROM payments WHERE status = 'paid' AND done >= ?", a.week).toArray(),
       bunks: this.sql.exec("SELECT COUNT(*) AS n FROM bunks").one().n, free: this.sql.exec("SELECT COUNT(*) AS n FROM bunks WHERE state = 'free'").one().n });
     if (op === "teamNames") return Response.json(this.sql.exec("SELECT square, name, job FROM people WHERE square IS NOT NULL" + (a.on ? " AND off = 0 ORDER BY name" : "")).toArray());
@@ -464,7 +680,7 @@ export class JobStore {
       const cols = "g.id, g.name, g.phone, g.paid_until, g.seen, b.number, b.place", like = "(instr(lower(g.name), lower(?)) > 0 OR (? != '' AND instr(g.phone, ?) > 0))", digits = a.q.replace(/\D/g, "");
       const fits = a.q ? [a.q, digits, digits] : [];
       return Response.json({
-        staying: this.sql.exec(`SELECT ${cols}, (SELECT COUNT(*) FROM payments p WHERE p.guest = g.id AND p.status = 'waiting') AS waiting FROM guests g JOIN bunks b ON b.guest = g.id ${a.q ? "WHERE " + like : ""} ORDER BY g.name`, ...fits).toArray(),
+        staying: this.sql.exec(`SELECT ${cols}, (SELECT COUNT(*) FROM payments p WHERE p.guest = g.id AND p.status = 'waiting') AS waiting, (SELECT p.plan FROM payments p WHERE p.guest = g.id AND p.status = 'paid' AND p.plan != 'fines' ORDER BY p.done DESC LIMIT 1) AS plan, (SELECT COALESCE(SUM(f.cents), 0) FROM fines f WHERE f.guest = g.id AND f.state = 'open') AS owes FROM guests g JOIN bunks b ON b.guest = g.id ${a.q ? "WHERE " + like : ""} ORDER BY g.name`, ...fits).toArray(),
         left: this.sql.exec(`SELECT ${cols} FROM guests g LEFT JOIN bunks b ON b.guest = g.id WHERE b.id IS NULL ${a.q ? "AND " + like : ""} ORDER BY g.seen DESC LIMIT 50`, ...fits).toArray(),
         free: this.sql.exec("SELECT id, place, number FROM bunks WHERE state = 'free' ORDER BY place, number").toArray()
       });
@@ -473,8 +689,11 @@ export class JobStore {
     if (op === "payment") return Response.json(this.sql.exec("SELECT * FROM payments WHERE id = ?", a.id).toArray()[0] || null);
     if (op === "paySent") { this.sql.exec("UPDATE payments SET checkout = ? WHERE id = ?", a.checkout, a.id); return Response.json({ ok: true }); }
     if (op === "paySettle") return Response.json({ ok: this.settle(a.id, a.status, a.receipt, a.problem) });
-    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until, g.email, g.mailed, g.mailed_by FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
-      ...(a.past && { past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
+    if (op === "bunks") return Response.json({ bunks: this.sql.exec("SELECT b.*, g.paid_until, g.email, g.mailed, g.mailed_by, (SELECT p.plan FROM payments p WHERE p.guest = g.id AND p.status = 'paid' AND p.plan != 'fines' ORDER BY p.done DESC LIMIT 1) AS plan, (SELECT COALESCE(SUM(f.cents), 0) FROM fines f WHERE f.guest = g.id AND f.state = 'open') AS owes FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(),
+      ...(a.past && { fines: this.sql.exec("SELECT * FROM fine_types ORDER BY name").toArray(), given: this.sql.exec("SELECT f.id, f.guest, f.what, f.cents, f.by_name, f.created FROM fines f JOIN bunks b ON b.guest = f.guest WHERE f.state = 'open' ORDER BY f.created").toArray(), past: this.sql.exec("SELECT place, number, name, started, ended, by_name, ended_by FROM stays WHERE ended IS NOT NULL ORDER BY ended DESC LIMIT 50").toArray() }) });
+    if (op === "residents") return Response.json({ bunks: this.sql.exec("SELECT b.id, b.number, b.place, b.state, b.name, b.since, b.guest IS NOT NULL AS known, g.phone, (SELECT COALESCE(SUM(f.cents), 0) FROM fines f WHERE f.guest = g.id AND f.state = 'open') AS owes FROM bunks b LEFT JOIN guests g ON g.id = b.guest ORDER BY b.place, b.number").toArray(), fines: this.sql.exec("SELECT * FROM fine_types ORDER BY name").toArray() });
+    if (op === "donor") { const r = this.donor(a); return Response.json(r, { status: r?.error ? 409 : 200 }); }
+    if (op === "fine") { const r = this.fine(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "bunk") { const r = this.bunk(a); return Response.json(r, { status: r.error ? 409 : 200 }); }
     if (op === "inventory") {
       const on = Object.fromEntries(this.reorders().map(r => [r.item, { status: r.status, qty: r.qty, note: r.note, by: r.by_name, created: r.created }]));
@@ -568,7 +787,7 @@ export class JobStore {
       const n = (q, ...x) => this.sql.exec(q, ...x).one().n;
       return Response.json({
         people: this.sql.exec("SELECT id, name, created, last, phone, email, grp, hash != '' AS ready, login, square, job, off FROM people WHERE id != 'manager' ORDER BY name").toArray(),
-        groups: this.sql.exec("SELECT id, name, pages, tasks FROM groups ORDER BY name").toArray().map(g => ({ ...g, pages: JSON.parse(g.pages), tasks: JSON.parse(g.tasks) })),
+        groups: this.sql.exec("SELECT id, name, pages, tasks, square, chosen FROM groups ORDER BY name").toArray().map(g => ({ ...g, pages: JSON.parse(g.pages), tasks: JSON.parse(g.tasks) })),
         visits: this.sql.exec("SELECT day, page, views, visits FROM visits WHERE day >= ? ORDER BY day", a.since).toArray(),
         online: n("SELECT COUNT(DISTINCT who) AS n FROM sessions WHERE seen > ?", Date.now() - 15 * 60000),
         waiting: n("SELECT COUNT(*) AS n FROM jobs WHERE status = 'pending'"),
@@ -588,14 +807,36 @@ export class JobStore {
     if (op === "locksSeen") {
       for (const [file, code] of Object.entries(a.codes)) {
         this.sql.exec("INSERT INTO locks (file, seen, checked) VALUES (?, ?, ?) ON CONFLICT (file) DO UPDATE SET seen = excluded.seen, checked = excluded.checked", file, code, Date.now());
-        if (a.lock) this.sql.exec("UPDATE locks SET code = seen, locked = ? WHERE file = ?", Date.now(), file);
+        if (a.lock) this.sql.exec("UPDATE locks SET code = seen, locked = ? WHERE file = ? AND length(seen) = 64", Date.now(), file);
       }
       return Response.json({ ok: true });
     }
     if (op === "groupSave") {
       if (this.sql.exec("SELECT id FROM groups WHERE name = ? AND id != ?", a.name, a.id).toArray().length) return Response.json({ error: "There is already a position with that name." }, { status: 409 });
-      this.sql.exec("INSERT INTO groups (id, name, pages) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, pages = excluded.pages", a.id, a.name, JSON.stringify(a.pages));
+      this.sql.exec("INSERT INTO groups (id, name, pages) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, pages = excluded.pages, chosen = 1", a.id, a.name, JSON.stringify(a.pages));
+      if (a.square) this.sql.exec("UPDATE people SET grp = ? WHERE square IS NOT NULL AND job = ? COLLATE NOCASE", a.id, a.name); // everyone with this job title in Square
       return Response.json({ ok: true });
+    }
+    if (op === "stays") {
+      // someone who moved to another bunk ended one stay and began the next at the same moment: that is one visit with two bunks
+      const visits = [], last = new Map();
+      for (const s of this.sql.exec("SELECT place, number, name, started, by_name, ended, ended_by FROM stays ORDER BY started, rowid").toArray()) {
+        const k = s.name.toLowerCase(), v = last.get(k), bunk = { place: s.place, number: s.number };
+        if (v && v.out && s.started >= v.out && s.started - v.out < 2000) { v.bunks.push(bunk); v.out = s.ended; v.out_by = s.ended_by; continue; }
+        const now = { name: s.name, bunks: [bunk], in: s.started, in_by: s.by_name, out: s.ended, out_by: s.ended_by }; visits.push(now); last.set(k, now);
+      }
+      const inside = t => !!t && t >= a.from && t < a.to, today = t => !!t && houseDay(t) === localDay(), q = a.q.toLowerCase(), latest = v => Math.max(v.in, v.out || 0);
+      const list = visits.filter(v => (!q || v.name.toLowerCase().includes(q) || v.bunks.some(b => String(b.number) === q)) && (a.show === "in" ? inside(v.in) : a.show === "out" ? inside(v.out) : a.show === "here" ? !v.out : inside(v.in) || inside(v.out)))
+        .sort((x, y) => a.show === "in" || a.show === "here" ? y.in - x.in : a.show === "out" ? y.out - x.out : latest(y) - latest(x));
+      return Response.json({ count: list.length, list: a.all ? list : list.slice(a.skip, a.skip + 100), in: visits.filter(v => today(v.in)).length, out: visits.filter(v => today(v.out)).length, here: visits.filter(v => !v.out).length });
+    }
+    if (op === "groupPage") { // one page on or off for one position, so two quick ticks never undo each other
+      const g = this.sql.exec("SELECT name, pages, square FROM groups WHERE id = ?", a.id).toArray()[0];
+      if (!g) return Response.json({ error: "That position is no longer on the list." }, { status: 404 });
+      const pages = JSON.parse(g.pages).filter(k => k !== a.page); if (a.on) pages.push(a.page);
+      this.sql.exec("UPDATE groups SET pages = ?, chosen = 1 WHERE id = ?", JSON.stringify(pages), a.id);
+      if (g.square) this.sql.exec("UPDATE people SET grp = ? WHERE square IS NOT NULL AND job = ? COLLATE NOCASE", a.id, g.name); // everyone with this job title in Square
+      return Response.json({ ok: true, pages });
     }
     if (op === "groupTask") { // add {id, text} or take away the one with id "remove"
       const g = this.sql.exec("SELECT tasks FROM groups WHERE id = ?", a.id).toArray()[0];
@@ -772,6 +1013,40 @@ async function checkPages(env, { now, lock, by } = {}) {
   return { problem, files: FILES.map(f => ({ file: f, state: judge(locks[f]), code: short(locks[f]?.seen), lock: short(locks[f]?.code), checked: locks[f]?.checked || 0, locked: locks[f]?.locked || 0 })) };
 }
 
+// The same for the pages visitors see. These are never closed, but the manager gets a warning and a text message.
+// seen can also be "moved" (our address sends people somewhere else) or "gone"; those can never be locked
+const OPEN = { "index.html": ["official.css", "app.js"], "help.html": ["official.css", "app.js", "updates.js"], "jobs.html": ["official.css", "api.js", "app.js", "jobs.js"], "post-job.html": ["official.css", "api.js", "app.js"],
+  "involved.html": ["official.css", "app.js"], "policies.html": ["official.css", "app.js"], "donors.html": ["house.css", "api.js", "house.js"], "owner.html": ["house.css", "api.js", "house.js"] };
+async function checkOpen(env, { now, lock, by } = {}) {
+  const read = async () => Object.fromEntries((await (await store(env, { op: "locks" })).json()).map(l => [l.file, l])), names = Object.keys(OPEN);
+  const judge = l => !l || !l.seen || l.checked < Date.now() - DAY ? "unknown" : ["moved", "gone"].includes(l.seen) ? l.seen : !l.code ? "new" : l.code === l.seen ? "ok" : "changed";
+  let locks = await read(), problem = "";
+  if (now || lock || Math.min(...names.map(f => locks[f]?.checked || 0)) < Date.now() - 5 * 60000) {
+    const got = {}, look = f => got[f] ||= (async () => {
+      let r; try { r = await fetch(env.SITE + f + "?check=" + Date.now(), { redirect: "manual", cf: { cacheTtl: 0 } }); } catch (e) { return ""; }
+      return r.ok ? hex(await r.arrayBuffer()) : r.status >= 300 && r.status < 400 ? "moved" : r.status === 404 ? "gone" : ""; // "": no clear answer, so nothing is decided
+    })();
+    const before = locks, codes = {};
+    await Promise.all(names.map(async f => {
+      const parts = await Promise.all([f, ...OPEN[f]].map(look));
+      if (f === "index.html") { const plain = await look(""); if (plain !== parts[0]) parts.push(plain && parts[0].length === 64 ? "moved" : plain); } // our address without a page name must show the home page too
+      codes[f] = parts.includes("") ? "" : parts.includes("moved") ? "moved" : parts.includes("gone") ? "gone" : await hex(enc.encode(f + "|" + parts.join("|")));
+    }));
+    if (names.some(f => !codes[f])) problem = "Some pages could not be read just now.";
+    await store(env, { op: "locksSeen", codes: Object.fromEntries(Object.entries(codes).filter(([, c]) => c)), lock: !!lock });
+    locks = await read();
+    if (lock) await note(env, by, "Locked the pages visitors see");
+    const bad = ["changed", "moved", "gone"], broke = names.filter(f => before[f]?.code && bad.includes(judge(locks[f])) && judge(before[f]) !== judge(locks[f]));
+    if (broke.length) {
+      const moved = broke.some(f => judge(locks[f]) === "moved");
+      await note(env, "Page check", (moved ? "Visitors are sent to another place: " : "Pages for visitors changed: ") + broke.join(", "));
+      await sendText(env, env.ALERT_TO, `Work House: ${moved ? "your website sends visitors to another place" : "pages that visitors see changed or are gone"}. If you did not have the site updated, look now: ${env.SITE}staff-admin.html`);
+    }
+  }
+  return { problem, files: names.map(f => ({ file: f, state: judge(locks[f]), code: locks[f]?.seen?.length === 64 ? short(locks[f].seen) : "", lock: short(locks[f]?.code), checked: locks[f]?.checked || 0 })) };
+}
+const checkAll = async (env, o) => { const [staff, open] = await Promise.all([checkPages(env, o), checkOpen(env, o)]); return { ...staff, open }; };
+
 // ---- the first password of an employee: shown to the manager once, only its scrambled form is kept. The employee can
 // change it on the Settings page. Making a new one stops the old one and logs the person out everywhere
 async function firstPassword(env, person) {
@@ -847,6 +1122,261 @@ function updateMail(b) {
   const safe = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   return { subject: "The Work House: your bunk and paid day", textContent: parts.join("\n\n"), htmlContent: "<html><body>" + parts.map((p, i) => (i === 4 ? "<hr>" : "") + "<p>" + safe(p) + "</p>").join("") + "</body></html>" };
 }
+// ---- the donors' page
+const LEDGER = { out: ["Building", "Repairs", "Utilities", "Supplies", "Food", "Staff pay", "Insurance", "Taxes", "Other costs"], in: ["Donation", "Other income"] };
+const html = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const letter = (parts, link, button) => ({ textContent: parts.join("\n\n") + `\n\n${button}: ${link}\n\nThe Work House of San Antonio, 1000 Fredericksburg Rd, San Antonio, TX 78201, (210) 836-7736`,
+  htmlContent: `<html><body style="margin:0;background:#f0f0f0;padding:24px;font-family:Arial,sans-serif;color:#1b1b1b"><div style="max-width:560px;margin:0 auto;background:#fff;border-top:8px solid #ffbe2e;padding:32px"><p style="margin:0 0 20px;font-size:20px;font-weight:bold;color:#162e51">The Work House of San Antonio</p>${parts.map(p => `<p style="font-size:16px;line-height:1.5;white-space:pre-line">${html(p)}</p>`).join("")}<p style="margin:28px 0"><a href="${html(link)}" style="background:#005ea2;color:#fff;text-decoration:none;font-weight:bold;padding:14px 24px;border-radius:6px;display:inline-block">${html(button)}</a></p><p style="font-size:13px;color:#565c65">1000 Fredericksburg Rd, San Antonio, TX 78201. (210) 836-7736</p></div></body></html>` });
+// sends one letter, each person their own copy, so nobody sees who else gets it. Answers "" or what went wrong
+async function mailDonors(env, to, mail) {
+  const l = await link(env, "brevo"), k = l && await unlock(env, l.keys), from = k && JSON.parse(l.info || "{}").senders?.find(s => s.email === k.sender);
+  if (!from) return !l ? "Brevo is not connected yet, so no email was sent. Connect it on the Connections page." : !k ? AGAIN : "First choose the sending address on the Connections page.";
+  const who = to.map(d => ({ email: d.email, name: d.name }));
+  let r; try { r = await brevo(env, k.key, "/v3/smtp/email", { sender: { name: from.name || "The Work House", email: from.email }, ...(who.length === 1 ? { to: who } : { messageVersions: who.map(x => ({ to: [x] })) }), ...mail }); }
+  catch (e) { return "Brevo did not answer, so we do not know if the email went out."; }
+  return r.ok ? "" : brevoNo(r);
+}
+// a donor's ticket is "<id>.<end time>.<signature>". Staff tickets have four parts and other signed words, so one never works as the other.
+// "preview" is the manager looking at the page
+const donorSign = (env, id, exp, salt) => sign(env, `donor|${id}|${exp}|${salt}`);
+async function donorTicket(env, id, salt, ms) { const exp = Date.now() + ms; return { token: `${id}.${exp}.${await donorSign(env, id, exp, salt)}`, until: exp }; }
+async function donorIs(env, request) {
+  const [id, exp, sig, more] = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").split(".");
+  if (!env.STAFF_PASSWORD || !sig || more !== undefined || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return null;
+  const d = ["preview", "preview-owner"].includes(id) ? { id, name: "", salt: "preview", role: id === "preview" ? "donor" : "owner" } : await (await store(env, { op: "donor", do: "find", id })).json();
+  return d && same(sig, await donorSign(env, id, exp, d.salt)) ? d : null;
+}
+// the last 12 months, oldest first, like 2026-12
+const lastMonths = () => { const [y, m] = localDay().split("-").map(Number); return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(y, m - 12 + i, 1)).toISOString().slice(0, 7)); };
+// What Square took in per month and per day, refunds taken off. For the Accounting page also book: per day [cash, card, cash given back,
+// card given back, Square's fees], and tax: per day the tax inside the sales, with taxes: per name of the tax. Months stay kept here. A month that is over is asked once more in the month after it and then kept.
+// One look asks Square at most about 30 times; months not counted yet are missing here and follow at the next look
+async function squareMonths(env, fresh) {
+  const [l, old] = await Promise.all([link(env, "square"), link(env, "flow")]);
+  if (!l) return null;
+  const had = JSON.parse(old?.info || "null") || { months: {} }, list = lastMonths();
+  if (old && old.checked > Date.now() - (had.missing || fresh ? 60000 : 1800000)) return had;
+  const k = await unlock(env, l.keys), places = (JSON.parse(l.info || "{}").places || []).map(p => p.id), months = { ...had.months }; let asked = 0, problem = "", taxNo = "";
+  const next = m => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 1)).toISOString().slice(0, 7);
+  try {
+    if (!k) throw new Error(AGAIN);
+    for (const m of [...list].reverse()) {
+      if (months[m] && months[m].tax && months[m].at > moment(next(next(m)) + "-01", "00:00") - 27 * DAY) continue; // counted when it was well over
+      if (asked > 24) break;
+      const q = "?limit=100&begin_time=" + encodeURIComponent(new Date(moment(m + "-01", "00:00")).toISOString()) + "&end_time=" + encodeURIComponent(new Date(moment(next(m) + "-01", "00:00")).toISOString());
+      let sum = 0, tax = {}; const days = {}, book = {}, taxes = {}, on = d => book[d] ||= [0, 0, 0, 0, 0];
+      for (const [path, key, sign] of [["/v2/refunds" + q, "refunds", -1], ...places.map(p => ["/v2/payments" + q + "&location_id=" + encodeURIComponent(p), "payments", 1])]) {
+        let cursor;
+        do {
+          if (++asked > 36) throw new Error("There is a lot to count in Square. It goes on at the next look.");
+          const r = await square(env, k.token, path + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+          if (!r.ok) throw new Error("Square did not give the months: " + squareSaid(r));
+          for (const p of r.data[key] || []) if (p.status === "COMPLETED" || (sign < 0 && p.status === "PENDING")) { const c = sign * ((sign < 0 ? p.amount_money : p.total_money)?.amount || 0), d = houseDay(p.created_at); sum += c; days[d] = (days[d] || 0) + c;
+            if (sign < 0) on(d)[p.destination_type === "CASH" ? 2 : 3] -= c; else { on(d)[p.source_type === "CASH" ? 0 : 1] += c; on(d)[4] += (p.processing_fee || []).reduce((t, f) => t + (f.amount_money?.amount || 0), 0); } }
+          cursor = r.data.cursor;
+        } while (cursor);
+      }
+      // the tax is in the orders, not in the payments. Square takes 10 locations at a time
+      for (let i = 0; i < places.length && tax; i += 10) {
+        let cursor;
+        do {
+          if (++asked > 36) throw new Error("There is a lot to count in Square. It goes on at the next look.");
+          const r = await square(env, k.token, "/v2/orders/search", { location_ids: places.slice(i, i + 10), limit: 500, ...(cursor && { cursor }), query: { filter: { state_filter: { states: ["COMPLETED"] }, date_time_filter: { closed_at: { start_at: new Date(moment(m + "-01", "00:00")).toISOString(), end_at: new Date(moment(next(m) + "-01", "00:00")).toISOString() } } }, sort: { sort_field: "CLOSED_AT", sort_order: "ASC" } } });
+          if (!r.ok) { taxNo = "Square did not give the tax: " + squareSaid(r); tax = null; break; } // the money still counts, and the tax is asked again next time
+          for (const o of r.data.orders || []) {
+            const c = (o.net_amounts?.tax_money || o.total_tax_money)?.amount || 0, d = houseDay(o.closed_at || o.created_at); if (c) tax[d] = (tax[d] || 0) + c;
+            for (const [l, s] of [[o.taxes, 1], ...(o.returns || []).map(x => [x.return_taxes, -1])]) for (const t of l || []) { const n = clean(t.name, 60) || "Tax"; taxes[n] = (taxes[n] || 0) + s * (t.applied_money?.amount || 0); }
+          }
+          cursor = r.data.cursor;
+        } while (cursor);
+      }
+      months[m] = { cents: sum, days, book, tax, taxes, at: Date.now() };
+    }
+  } catch (e) { problem = e.message; }
+  const now = { months, missing: list.some(m => !months[m]), problem, taxNo, at: Math.max(0, ...Object.values(months).map(x => x.at)) };
+  await store(env, { op: "linkSave", id: "flow", keys: "-", info: JSON.stringify(now), problem });
+  return now;
+}
+// ---- the Accounting page
+// pass: collected from guests and handed on. cost: the house pays it itself. profit: a part of the profit
+const TAXES = { pass: ["Sales tax", "Hotel tax"], cost: ["Property tax", "Franchise tax", "License or permit", "Other tax"], profit: ["Income tax"] };
+async function bookStats(env, year, fresh) {
+  const [s, sq, set] = await Promise.all([store(env, { op: "books", do: "all", year }).then(r => r.json()), squareMonths(env, fresh), link(env, "books")]);
+  const sum = o => Object.values(o || {}).reduce((t, c) => t + c, 0), col = (b, i) => Object.values(b || {}).reduce((t, d) => t + d[i], 0), months = {}, now = localDay().slice(0, 7);
+  const collected = sq ? Object.values(sq.months).reduce((t, m) => t + sum(m.tax), 0) : 0, first = [now, year + "-01", ...s.sums.map(x => x.m), ...Object.keys(s.sales), ...Object.keys(sq?.months || {}).filter(m => sq.months[m].cents)].sort()[0];
+  // every month apart: what came in, what went out, and what is left before and after income tax
+  for (let m = first; m <= now; m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 1)).toISOString().slice(0, 7)) {
+    const q = sq && sq.months[m], x = months[m] = { known: !sq || !!q, taxKnown: !sq || !!q?.tax, sales: q ? col(q.book, 0) + col(q.book, 1) : sq ? 0 : s.sales[m] || 0, back: q ? col(q.book, 2) + col(q.book, 3) : 0, tax: q ? sum(q.tax) : 0, taxes: q?.taxes || {}, fees: q ? col(q.book, 4) : 0, gifts: 0, other: 0, costs: {}, handed: 0, income: 0 };
+    for (const r of s.sums) if (r.m === m) {
+      if (r.kind === "in") x[r.cat === "Donation" ? "gifts" : "other"] += r.cents;
+      else if (r.sub === "Income tax") x.income += r.cents;
+      else if (collected > 0 && TAXES.pass.includes(r.sub)) x.handed += r.cents; // was never counted as income, so handing it on is no cost
+      else x.costs[r.cat] = (x.costs[r.cat] || 0) + r.cents;
+    }
+    x.profit = x.sales - x.back - x.tax + x.gifts + x.other - x.fees - sum(x.costs); x.left = x.profit - x.income;
+  }
+  const percent = JSON.parse(set?.info || "{}").percent ?? null, y = Number(localDay().slice(0, 4)), handed = Object.values(months).reduce((t, m) => t + m.handed, 0);
+  // last year's income tax is still due until the end of April
+  const incomeTax = [...(localDay().slice(5) <= "04-30" ? [y - 1] : []), y].map(y => ({ year: String(y), profit: Object.entries(months).filter(([m]) => m.startsWith(y + "-")).reduce((t, [, x]) => t + x.profit, 0), paid: s.incomePaid.find(x => x.y === String(y))?.cents || 0 }))
+    .filter(x => x.year === String(y) || x.profit || x.paid).map(x => ({ ...x, need: percent === null ? null : Math.max(0, Math.round(x.profit * percent / 100) - x.paid) }));
+  const reserve = { percent, collected, handed, pass: Math.max(0, collected - handed), payroll: s.owed, incomeTax, saved: s.saved, moves: s.moves };
+  reserve.need = reserve.pass + reserve.payroll + incomeTax.reduce((t, x) => t + (x.need || 0), 0);
+  const days = s.days; // Square's part of each day of this year
+  if (sq) for (const [m, x] of Object.entries(sq.months)) if (m.startsWith(year)) { for (const [d, b] of Object.entries(x.book || {})) (days[d] ||= {}).sq = b; for (const [d, c] of Object.entries(x.tax || {})) (days[d] ||= {}).tax = c; }
+  return { today: localDay(), year, square: !!sq, at: sq?.at || 0, problem: sq?.problem || "", taxNo: sq?.taxNo || "", missing: !!sq?.missing, months, days, counts: s.counts, rows: s.rows, files: s.files, payroll: s.payroll, reserve,
+    kinds: LEDGER.out.filter(c => c !== "Taxes"), taxes: TAXES };
+}
+// the hours people worked, from Square's time cards, times their pay per hour
+async function squareHours(env, from, to) {
+  const l = await link(env, "square"), k = l && await unlock(env, l.keys), people = {}; let cursor, n = 0;
+  if (!k) throw new Error(l ? AGAIN : "Connect Square first, on the Connections page.");
+  do {
+    if (++n > 20) throw new Error("That is too much to count at once. Choose fewer days.");
+    const r = await square(env, k.token, "/v2/labor/timecards/search", { limit: 200, ...(cursor && { cursor }), query: { filter: { status: "CLOSED", start: { start_at: new Date(moment(from, "00:00")).toISOString(), end_at: new Date(moment(to, "00:00") + DAY - 1).toISOString() } } } });
+    if (!r.ok) throw new Error("Square did not give the hours: " + squareSaid(r));
+    for (const t of r.data.timecards || []) {
+      const rest = (t.breaks || []).filter(b => !b.is_paid && b.end_at).reduce((s, b) => s + Date.parse(b.end_at) - Date.parse(b.start_at), 0), ms = Date.parse(t.end_at) - Date.parse(t.start_at) - rest, p = people[t.team_member_id] ||= { ms: 0, cents: 0, noRate: false };
+      p.ms += ms; if (t.wage?.hourly_rate?.amount) p.cents += ms / 3600000 * t.wage.hourly_rate.amount; else p.noRate = true;
+    }
+    cursor = r.data.cursor;
+  } while (cursor);
+  const names = await (await store(env, { op: "teamNames" })).json();
+  return Object.entries(people).map(([id, p]) => ({ name: names.find(x => x.square === id)?.name || "Someone who is not on the list", hours: Math.round(p.ms / 36000) / 100, cents: Math.round(p.cents), noRate: p.noRate })).sort((a, b) => a.name < b.name ? -1 : 1);
+}
+// what is done on the Accounting page
+async function bookDesk(env, b, who, json) {
+  const uuid = /^[0-9a-f-]{36}$/, id = uuid.test(b.id || "") ? b.id : "", bad = t => json({ error: t }, 400), cents = v => /^\d{1,8}(\.\d{1,2})?$/.test(String(v ?? "").trim()) ? Math.round(Number(v) * 100) : -1;
+  const real = v => dayOf(v) && !isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), past = v => real(v) && v <= localDay() && v >= "2000-01-01";
+  const save = async x => { const r = await store(env, { op: "books", by: who.name, ...x }), { what, ...d } = await r.json(); if (r.ok && what) await note(env, who.name, what); return json(d, r.status); };
+  if (b.action === "percent") {
+    const p = String(b.percent ?? "").trim() === "" ? null : Number(b.percent); if (p !== null && !(p >= 0 && p <= 60)) return bad("Please type a percent from 0 to 60.");
+    await store(env, { op: "linkSave", id: "books", keys: "-", info: JSON.stringify({ percent: p }) }); await note(env, who.name, p === null ? "Stopped setting aside income tax" : `Sets aside ${p}% of the profit for income tax`); return json({ ok: true });
+  }
+  if (b.action === "count") {
+    const c = cents(b.amount); if (!past(b.day)) return bad("Please check the day."); if (c < 0) return bad("Please check the cash you counted.");
+    return save({ do: "count", day: b.day, cents: c, note: clean(b.note, 300) });
+  }
+  if (!id) return bad("unknown action");
+  const c = cents(b.amount);
+  if (["expense", "tax", "move"].includes(b.action)) { if (!past(b.day)) return bad("Please check the day. It cannot be in the future."); if (c < 1) return bad("Please check the amount in dollars."); }
+  if (b.action === "expense") {
+    const what = clean(b.what, 100); if (!what) return bad("Please type where or what it was for."); if (!LEDGER.out.includes(b.cat) || b.cat === "Taxes") return bad("Please choose a category.");
+    return save({ do: "line", id, day: b.day, cat: b.cat, what, cents: c });
+  }
+  if (b.action === "tax") {
+    if (!Object.values(TAXES).flat().includes(b.kind)) return bad("Please choose which tax it was.");
+    const income = b.kind === "Income tax"; if (income && !/^20\d\d$/.test(b.period || "")) return bad("Please choose which year it was for.");
+    return save({ do: "line", id, day: b.day, cat: "Taxes", sub: b.kind, period: income ? b.period : null, what: clean(b.what, 100) || b.kind, cents: c, fromReserve: !!b.fromReserve });
+  }
+  if (b.action === "move") return save({ do: "move", id, day: b.day, cents: b.way === "out" ? -c : c });
+  if (b.action === "cat") return LEDGER.out.includes(b.cat) && b.cat !== "Taxes" ? save({ do: "cat", id, cat: b.cat }) : bad("Please choose a category.");
+  if (b.action === "payroll") {
+    const [gross, income, theirs, ours, jobless] = ["gross", "income", "theirs", "ours", "jobless"].map(k => cents(b[k] === "" && k !== "gross" ? "0" : b[k]));
+    if (![b.day, b.start, b.stop].every(real) || b.start > b.stop || !past(b.day)) return bad("Please check the days. The payday cannot be in the future.");
+    if (gross < 1 || [income, theirs, ours, jobless].some(x => x < 0)) return bad("Please check the amounts in dollars."); if (income + theirs > gross) return bad("More was kept back than the wages. Please check the amounts.");
+    return save({ do: "payroll", id, day: b.day, start: b.start, stop: b.stop, gross, income, theirs, ours, jobless });
+  }
+  if (b.action === "payrollPaid") return b.day && !past(b.day) ? bad("Please check the day.") : save({ do: "payrollPaid", id, day: b.day || null, fromReserve: !!b.fromReserve });
+  if (["remove", "fileRemove", "payrollRemove"].includes(b.action)) return save({ do: b.action, id });
+  return bad("unknown action");
+}
+// a receipt: a picture or a PDF. What it is comes from its first bytes, not from its name
+async function bookFile(env, request, url, who, json, cors) {
+  const id = url.searchParams.get(request.method === "GET" ? "id" : "for") || "";
+  if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "not found" }, 404);
+  if (request.method === "GET") {
+    const r = await store(env, { op: "file", id }); if (!r.ok) return json(await r.json(), r.status);
+    return new Response(r.body, { headers: { ...cors, "Content-Type": r.headers.get("Content-Type"), "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
+  }
+  const big = () => json({ error: "This file is too big. It can be 8 MB." }, 413);
+  if (Number(request.headers.get("Content-Length")) > 8e6) return big();
+  const data = await request.arrayBuffer(), h = [...new Uint8Array(data.slice(0, 12))], text = String.fromCharCode(...h);
+  if (data.byteLength > 8e6) return big();
+  const type = h[0] === 0xff && h[1] === 0xd8 ? "image/jpeg" : text.startsWith("\x89PNG") ? "image/png" : text.startsWith("RIFF") && text.endsWith("WEBP") ? "image/webp" : text.startsWith("%PDF") ? "application/pdf" : "";
+  if (!type) return json({ error: "Please choose a photo or a PDF." }, 400);
+  const r = await env.JOBS.get(env.JOBS.idFromName("board")).fetch("https://store/", { method: "POST", body: data, headers: { "X-File": encodeURIComponent(JSON.stringify({ id: crypto.randomUUID(), owner: id, name: clean(url.searchParams.get("name"), 100) || "Receipt", type, by: who.name })) } });
+  const { what, ...d } = await r.json(); if (what) await note(env, who.name, what); return json(d, r.status);
+}
+const houseDay = t => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+// the last 12 weeks, Monday to Sunday, oldest first. Only weeks whose months are counted
+function weekly(byDay, known) {
+  const now = new Date(localDay() + "T00:00:00Z"), monday = now.getTime() - (now.getUTCDay() + 6) % 7 * DAY, iso = t => new Date(t).toISOString().slice(0, 10);
+  const weeks = Array.from({ length: 12 }, (_, i) => { const days = Array.from({ length: 7 }, (_, n) => iso(monday - (11 - i) * 7 * DAY + n * DAY)); return { from: days[0], to: days[6], ok: days.every(d => d > localDay() || known(d.slice(0, 7))), cents: days.reduce((t, d) => t + (byDay[d] || 0), 0) }; }).filter(w => w.ok);
+  while (weeks.length > 1 && !weeks[0].cents) weeks.shift();
+  return weeks.map(({ from, to, cents }) => ({ from, to, cents }));
+}
+// what only the owner sees on top of the donors' numbers: today, revenue by week, and the reports of the employees in full
+async function ownerStats(env, s, sq) {
+  const reports = async kind => (await (await store(env, { op: "reports", kind, from: 0, to: Date.now() + DAY, q: "" })).json()).slice(0, 10).map(r => ({ by: r.by_name, at: r.created, changed: r.edits.length > 0, lines: lines(r) }));
+  const [o, daily, incidents] = await Promise.all([overview(env), reports("daily"), reports("incident")]), byDay = {};
+  if (sq) for (const m of Object.values(sq.months)) for (const [d, c] of Object.entries(m.days)) byDay[d] = (byDay[d] || 0) + c;
+  else for (const p of s.paid) byDay[houseDay(p.done)] = (byDay[houseDay(p.done)] || 0) + p.cents;
+  return { today: o.money ? o.money.today : null, weeks: weekly(byDay, m => !sq || !!sq.months[m]), problem: o.moneyNo, working: o.working && o.working.map(({ name, job, since }) => ({ name, job, since })), square: o.square,
+    late: s.late, fines: s.fines, incidents30: s.incidents, daily, incidents };
+}
+async function donorStats(env, d) {
+  const list = lastMonths(), from = list[0] + "-01", [s, sq] = await Promise.all([(async () => (await store(env, { op: "donor", do: "stats", from: moment(from, "00:00"), day: from })).json())(), squareMonths(env)]);
+  const month = t => houseDay(t).slice(0, 7), owner = d.role === "owner", sum = (l, m, kind) => l.filter(x => x.kind === kind && x.day.startsWith(m)).reduce((t, x) => t + x.cents, 0);
+  const months = list.map(m => { const own = sq ? sq.months[m]?.cents : s.paid.filter(p => month(p.done) === m).reduce((t, p) => t + p.cents, 0); return { m, in: own === undefined ? null : own + sum(s.ledger, m, "in"), out: sum(s.ledger, m, "out") }; });
+  while (months.length > 1 && !months[0].in && !months[0].out) months.shift(); // nothing before we started
+  const out = s.ledger.filter(x => x.kind === "out"), cats = [...LEDGER.out, "Payroll tax"].map(name => ({ name, cents: out.filter(x => x.cat === name).reduce((t, x) => t + x.cents, 0) })).filter(c => c.cents).sort((a, b) => b.cents - a.cents);
+  return { name: d.name, preview: d.id.startsWith("preview"), ...(owner && { owner: await ownerStats(env, s, sq) }), months, counting: !!sq?.missing, square: !!sq, at: sq ? sq.at : Date.now(), gifts: s.ledger.filter(x => x.kind === "in" && x.cat === "Donation").reduce((t, x) => t + x.cents, 0), cats,
+    recent: out.filter(x => owner || !["Staff pay", "Payroll tax", "Taxes"].includes(x.cat)).slice(0, 8).map(({ day, cat, what, cents }) => ({ day, cat, what, cents })), bunks: s.bunks, tonight: s.tonight, men: s.men, nights: s.nights, since: s.since, repairs: s.repairs, updates: s.updates };
+}
+// what the manager does on the Donors page
+async function donorDesk(env, b, who, json) {
+  const id = /^[0-9a-f-]{36}$/.test(b.id || "") ? b.id : "", bad = t => json({ error: t }, 400), cents = v => /^\d{1,7}(\.\d{1,2})?$/.test(String(v ?? "").trim()) ? Math.round(Number(v) * 100) : -1;
+  const save = async x => { const r = await store(env, { op: "donor", by: who.name, ...x }), { what, ...d } = await r.json(); if (r.ok && what) await note(env, who.name, what); return r.ok ? null : json(d, r.status); };
+  const pageOf = d => env.SITE + (d.role === "owner" ? "owner.html" : "donors.html"), done = () => json({ ok: true });
+  if (b.action === "add" || b.action === "newLogin") {
+    let d; const f = await freshPassword();
+    if (b.action === "add") {
+      const name = personName(b.name), email = emailOf(b.email);
+      if (!name) return bad("Please type the name.");
+      if (!email) return bad("Please check the email address.");
+      d = { id: crypto.randomUUID(), name, email, role: b.role === "owner" ? "owner" : "donor" }; const no = await save({ do: "add", ...d, salt: f.salt, hash: f.hash }); if (no) return no;
+    } else {
+      d = await (await store(env, { op: "donor", do: "find", id })).json(); if (!d) return json({ error: "That donor is no longer on the list." }, 404);
+      const no = await save({ do: "pass", id, salt: f.salt, hash: f.hash }); if (no) return no;
+    }
+    const page = pageOf(d), problem = await mailDonors(env, [d], d.role === "owner" ? { subject: "Your Work House dashboard", ...letter([`Hello ${d.name},`, "Your dashboard shows the house right now: revenue by week, money in and out, bunks, daily reports, incidents and repairs.", `User name: ${d.email}\nPasscode: ${f.password}`, "It shows full reports with names, so please keep this login to yourself."], page, "Open my dashboard") } : { subject: "Your private look inside The Work House", ...letter([`Hello ${d.name},`, "Thank you for standing with The Work House. We made a private page for you, with our real numbers: how many men sleep here tonight, the money that comes in and goes out, what the building costs and which repairs it still needs.", `User name: ${d.email}\nPasscode: ${f.password}`, "Please keep this login to yourself."], page, "Open my page") });
+    if (!problem) await store(env, { op: "donor", do: "mailed", id: d.id });
+    return json({ ok: true, name: d.name, email: d.email, problem, ...(problem && { passcode: f.password, link: page }) });
+  }
+  if (b.action === "ledgerAdd") {
+    const kind = b.kind === "in" ? "in" : "out", c = cents(b.amount), what = clean(b.what, 100);
+    if (!id || !LEDGER[kind].includes(b.cat)) return bad("Please choose what kind of money this is.");
+    if (!dayOf(b.day) || b.day > localDay()) return bad("Please check the day.");
+    if (!what) return bad("Please type what it was for.");
+    if (c < 1) return bad("Please check the amount in dollars.");
+    return await save({ do: "ledgerAdd", id, kind, cat: b.cat, day: b.day, what, cents: c }) || done();
+  }
+  if (b.action === "repairSave") {
+    const title = clean(b.title, 80), cost = cents(b.cost), have = cents(b.have || "0");
+    if (!id || !title) return bad("Please type what needs repair.");
+    if (cost < 100) return bad("Please type what it costs in dollars, about.");
+    if (have < 0) return bad("Please check the amount you already have for it.");
+    return await save({ do: "repairSave", id, title, about: clean(b.about, 600), cost, have, urgent: b.urgent ? 1 : 0, state: ["working", "done"].includes(b.state) ? b.state : "needed" }) || done();
+  }
+  if (b.action === "updateSave") {
+    const title = clean(b.title, 100), text = clean(b.text, 3000);
+    if (!id || !title || !text) return bad("Please type a title and the update.");
+    return await save({ do: "updateSave", id, day: dayOf(b.day) || localDay(), title, text }) || done();
+  }
+  if (b.action === "tell") { // email all donors that there is an update
+    const d = await (await store(env, { op: "donor", do: "desk" })).json(), u = d.updates.find(u => u.id === id);
+    if (!u) return json({ error: "That update is no longer there." }, 404);
+    d.donors = d.donors.filter(x => x.role === "donor");
+    if (!d.donors.length) return bad("There are no donors to email yet.");
+    if (u.mailed) return json({ error: "This update was already emailed." }, 409);
+    const problem = await mailDonors(env, d.donors, { subject: "The Work House: " + u.title, ...letter([u.title, u.text], env.SITE + "donors.html", "See the numbers on my page") });
+    if (problem) return json({ error: problem }, 502);
+    await store(env, { op: "donor", do: "told", id }); await note(env, who.name, `Emailed the update ${u.title} to ${d.donors.length} donors`);
+    return json({ ok: true, count: d.donors.length });
+  }
+  if (["donorRemove", "ledgerRemove", "repairRemove", "updateRemove"].includes(b.action) && id) return await save({ do: b.action, id }) || done();
+  return bad("unknown action");
+}
 const brivoAuth = env => env.BRIVO_AUTH || "https://auth.brivo.com";
 async function brivoToken(env, k, form) {
   const r = await ask("Brivo", brivoAuth(env) + "/oauth/token", { method: "POST", body: new URLSearchParams(form),
@@ -901,8 +1431,12 @@ async function syncTeam(env, now) {
     } while (cursor && list.length < 5000);
     if (!list.length || cursor) throw new Error("Square gave no complete list of employees, so nothing was changed here.");
     // the owner is the manager here, with the manager's own login
-    const team = list.filter(m => !m.is_owner).map(m => ({ square: m.id, active: m.status === "ACTIVE", name: personName([m.given_name, m.family_name].filter(Boolean).join(" ")) || "No name", phone: phoneOf(m.phone_number) || "", email: emailOf(m.email_address) || "", job: clean(m.wage_setting?.job_assignments?.[0]?.job_title, 60) }));
-    const d = await (await store(env, { op: "team", list: team })).json();
+    const team = list.filter(m => !m.is_owner).map(m => ({ square: m.id, active: m.status === "ACTIVE", name: personName([m.given_name, m.family_name].filter(Boolean).join(" ")) || "No name", phone: phoneOf(m.phone_number) || "", email: emailOf(m.email_address) || "", job: clean(m.wage_setting?.job_assignments?.[0]?.job_title, 60), jobId: m.wage_setting?.job_assignments?.[0]?.job_id || "" }));
+    // every job title there is; when Square does not give that list, the titles the employees have
+    let titles = [], complete = true;
+    try { titles = await squareJobs(env, k.token); } catch (e) { complete = false; }
+    for (const t of team) if (t.active && t.job && t.jobId && !titles.some(x => x.id === t.jobId)) titles.push({ id: t.jobId, title: t.job });
+    const d = await (await store(env, { op: "team", list: team, titles: titles.filter(t => t.title), complete })).json();
     if (d.added.length) await note(env, "Square", "New employees: " + d.added.join(", ").slice(0, 400));
     if (d.off.length) await note(env, "Square", "No longer active, login closed: " + d.off.join(", ").slice(0, 400));
   } catch (e) { problem = e.message; }
@@ -990,8 +1524,9 @@ async function schedule(env) {
       await store(env, { op: "linkSave", id: "shifts", keys: "-", info: JSON.stringify(info) });
     } catch (e) { problem = e.message; }
   }
-  const names = Object.fromEntries((await (await store(env, { op: "teamNames" })).json()).map(p => [p.square, p])), places = JSON.parse(l.info || "{}").places || [], last = localDay(1 - WEEKS);
-  return { problem, checked, shifts: (info?.shifts || []).filter(s => s.start.slice(0, 10) >= localDay() && s.start.slice(0, 10) <= last)
+  const names = Object.fromEntries((await (await store(env, { op: "teamNames" })).json()).map(p => [p.square, p])), places = JSON.parse(l.info || "{}").places || [], last = localDay(1 - WEEKS),
+    now = new Date().toLocaleString("sv-SE", { timeZone: "America/Chicago" }).replace(" ", "T").slice(0, 16); // a night shift from yesterday stays until it ends
+  return { problem, checked, shifts: (info?.shifts || []).filter(s => (s.start.slice(0, 10) >= localDay() || s.end > now) && s.start.slice(0, 10) <= last)
     .map(({ who, place, ...s }) => ({ ...s, square: who, name: who ? names[who]?.name || "Someone" : "Open shift", job: names[who]?.job || "", place: places.length > 1 ? places.find(p => p.id === place)?.name || "" : "" })) };
 }
 
@@ -1018,18 +1553,22 @@ async function changeShift(env, b) {
   const c = await link(env, "shifts"), info = JSON.parse(c?.info || "null");
   if (info) await store(env, { op: "linkSave", id: "shifts", keys: "-", info: JSON.stringify({ ...info, shifts: [...info.shifts.filter(s => s.id !== id), ...(add ? [add] : [])].sort((x, y) => x.start < y.start ? -1 : 1) }) });
 }
+// the job titles in Square
+async function squareJobs(env, token) {
+  const jobs = []; let cursor;
+  do {
+    const r = await square(env, token, "/v2/team-members/jobs" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
+    if (!r.ok) throw new Error(squareSaid(r));
+    jobs.push(...(r.data.jobs || []).map(j => ({ id: j.id, title: clean(j.title, 60) }))); cursor = r.data.cursor;
+  } while (cursor && jobs.length < 1000);
+  return jobs;
+}
 // what the form for a new shift needs. Square wants a job with every shift
 async function shiftForm(env) {
   const l = await link(env, "square"), k = l && await unlock(env, l.keys);
   if (!k) return null;
-  const jobs = []; let cursor;
-  try {
-    do {
-      const r = await square(env, k.token, "/v2/team-members/jobs" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
-      if (!r.ok) throw new Error(squareSaid(r));
-      jobs.push(...(r.data.jobs || []).map(j => ({ id: j.id, title: clean(j.title, 80) }))); cursor = r.data.cursor;
-    } while (cursor && jobs.length < 1000);
-  } catch (e) { return { problem: "Square did not give the list of jobs: " + e.message }; }
+  let jobs;
+  try { jobs = await squareJobs(env, k.token); } catch (e) { return { problem: "Square did not give the list of jobs: " + e.message }; }
   return { jobs, people: (await (await store(env, { op: "teamNames", on: true })).json()).map(p => ({ id: p.square, name: p.name, job: p.job })), places: (JSON.parse(l.info || "{}").places || []).filter(p => p.active) };
 }
 
@@ -1041,7 +1580,7 @@ async function runPayment(env, id, cancel) {
   const l = await link(env, "square"), k = l && await unlock(env, l.keys);
   if (!l && cancel) { await store(env, { op: "paySettle", id, status: "cancelled", problem: "Square was disconnected. Look in Square whether this was paid." }); return (await store(env, { op: "payment", id })).json(); }
   if (!k) throw new Error(l ? AGAIN : "Square is not connected. The manager can connect it on the Connections page.");
-  const about = "The Work House, " + (PRICES[p.plan]?.name || "stay"), money = { amount: p.cents, currency: "USD" };
+  const about = "The Work House, " + (p.plan === "fines" ? "fines" : (PRICES[p.plan]?.name || "stay") + (p.fines ? " and fines" : "")), money = { amount: p.cents, currency: "USD" };
   if (p.method === "cash") {
     const r = await square(env, k.token, "/v2/payments", { source_id: "CASH", idempotency_key: p.id, amount_money: money, cash_details: { buyer_supplied_money: money }, location_id: p.device, reference_id: p.id, note: about, ...(p.team && { team_member_id: p.team }) });
     if (r.ok && r.data.payment?.status === "COMPLETED") {
@@ -1150,6 +1689,8 @@ async function emailReport(env, r, change) {
 }
 
 export default {
+  // every 15 minutes (see wrangler.jsonc): are all pages still ours, also when nobody is logged in?
+  async scheduled(event, env, ctx) { ctx.waitUntil(checkAll(env, { now: true })); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
@@ -1235,6 +1776,22 @@ export default {
         const text = said || "Brivo is connected. You can close this tab and go back to Connections.";
         return new Response(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Brivo · The Work House</title><body style="font: 18px/1.5 system-ui, sans-serif; max-width: 520px; margin: 60px auto; padding: 0 20px"><h1 style="font-size: 26px">${said ? "Not connected" : "Connected"}</h1><p>${text}</p>`,
           { status: said ? 400 : 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } });
+      }
+
+      if (url.pathname === "/donors/login" && request.method === "POST") {
+        if (origin && !allowedOrigins.includes(origin)) return json({ error: "not allowed" }, 403);
+        if (!env.STAFF_PASSWORD) return json({ error: "Logging in is not set up yet." }, 503);
+        if (await limited("donor:" + ip, 10, 900000)) return json({ error: "Too many tries. Please wait 15 minutes." }, 429);
+        const b = (await request.json().catch(() => null)) || {}, email = clean(b.user, 120).toLowerCase(), count = { op: "limit", k: "donorwrong:" + email, max: 20, ms: 3600000 };
+        if ((await (await store(env, { ...count, peek: true })).json()).limited) return json({ error: "Too many wrong passcodes. Please wait an hour." }, 429);
+        const d = email ? await (await store(env, { op: "donor", do: "find", email })).json() : null;
+        if (!d || typeof b.passcode !== "string" || !same(d.hash, await scramble(d.salt, b.passcode.slice(0, 200)))) { await store(env, count); return json({ error: "That user name and passcode do not go together. Please check the email we sent you." }, 401); }
+        await store(env, { op: "donor", do: "seen", id: d.id });
+        return json(await donorTicket(env, d.id, d.salt, LONGEST));
+      }
+      if (url.pathname === "/donors/stats" && request.method === "GET") {
+        const d = await donorIs(env, request);
+        return d ? json(await donorStats(env, d)) : json({ error: "Please log in again." }, 401);
       }
 
       if (url.pathname === "/logout" && request.method === "POST") {
@@ -1412,7 +1969,7 @@ export default {
             const old = await link(env, "square"), was = old && await unlock(env, old.keys), places = JSON.parse(old?.info || "{}").places || [];
             const terminals = was && places.some(p => info.places.some(x => x.id === p.id)) ? was.terminals || [] : [];
             await store(env, { op: "linkSave", id: "square", keys: await lockUp(env, { token, terminals }), info: JSON.stringify({ ...info, terminals }) });
-            for (const x of ["shifts", "today"]) await store(env, { op: "linkRemove", id: x });
+            for (const x of ["shifts", "today", "flow"]) await store(env, { op: "linkRemove", id: x });
             await note(env, who.name, "Connected Square");
             await syncTeam(env, true);
             return all();
@@ -1462,7 +2019,7 @@ export default {
           const m = /^(square|brivo|brevo)(Check|Remove)$/.exec(b.action || "");
           if (!m) return json({ error: "unknown action" }, 400);
           if (m[2] === "Check") await checkLink(env, m[1]);
-          else { for (const x of m[1] === "square" ? ["square", "team", "shifts", "today"] : [m[1]]) await store(env, { op: "linkRemove", id: x }); await note(env, who.name, "Disconnected " + { square: "Square", brivo: "Brivo", brevo: "Brevo" }[m[1]]); }
+          else { for (const x of m[1] === "square" ? ["square", "team", "shifts", "today", "flow"] : [m[1]]) await store(env, { op: "linkRemove", id: x }); await note(env, who.name, "Disconnected " + { square: "Square", brivo: "Brivo", brevo: "Brevo" }[m[1]]); }
           return all();
         }
         if (url.pathname === "/staff/checkin") {
@@ -1507,15 +2064,15 @@ export default {
             }
           }
           if (["checkIn", "pay"].includes(b.action)) {
-            const t = b.pay || {}, plan = t.plan === "other" || Object.hasOwn(PRICES, t.plan || "") ? t.plan : "", typed = String(t.amount ?? "").trim();
+            const t = b.pay || {}, plan = t.plan === "other" || (t.plan === "fines" && b.action === "pay") || Object.hasOwn(PRICES, t.plan || "") ? t.plan : "", typed = String(t.amount ?? "").trim();
             if (!plan) return json({ error: "Please choose what to charge for." }, 400);
             if (!uuid(t.id) || !["terminal", "square", "cash"].includes(t.method)) return json({ error: "Please choose how the person pays." }, 400);
-            const cents = plan === "other" ? (/^\d{1,5}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : 0) : PRICES[plan].cents;
-            if (cents < 100) return json({ error: "Please type the amount in dollars, at least 1." }, 400);
+            const cents = plan === "other" ? (/^\d{1,5}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : 0) : plan === "fines" ? 0 : PRICES[plan].cents, fines = Number.isInteger(t.fines) && t.fines > 0 ? t.fines : 0;
+            if (plan !== "fines" && cents < 100) return json({ error: "Please type the amount in dollars, at least 1." }, 400);
             if (plan === "other" && !(dayOf(t.until) >= localDay())) return json({ error: "Please choose the day this pays until." }, 400);
             if (t.method === "terminal" && !(JSON.parse((await link(env, "square"))?.info || "{}").terminals || []).some(x => x.id === t.device)) return json({ error: "Please choose a Square Terminal." }, 400);
             if (t.method === "cash" && !(JSON.parse((await link(env, "square"))?.info || "{}").places || []).some(x => x.active && x.id === t.device)) return json({ error: "Cash is recorded in Square, and Square is not connected. The manager can connect it on the Connections page." }, 400);
-            ask.pay = { id: t.id, team: who.square || null, plan, cents, method: t.method, until: plan === "other" ? t.until : null, device: t.method === "square" ? null : t.device, receipt: t.method === "square" ? clean(t.receipt, 60) || null : null };
+            ask.pay = { id: t.id, team: who.square || null, plan, cents, fines, method: t.method, until: plan === "other" ? t.until : null, device: t.method === "square" ? null : t.device, receipt: t.method === "square" ? clean(t.receipt, 60) || null : null };
           }
           const r = await store(env, ask), { what, ...d } = await r.json();
           if (!r.ok) return json(d, r.status);
@@ -1524,8 +2081,32 @@ export default {
           let problem = "";
           if (ask.pay && ask.pay.method !== "square") try { await runPayment(env, ask.pay.id); } catch (e) { problem = e.message; }
           const g = await one(guest);
-          if (ask.pay?.method === "square" && !d.again) await note(env, who.name, `Wrote down ${dollars(ask.pay.cents)} from ${g.name}, taken in the Square app`);
+          if (ask.pay?.method === "square" && !d.again) await note(env, who.name, `Wrote down ${dollars(ask.pay.cents + ask.pay.fines)} from ${g.name}, taken in the Square app`);
           return json({ ...g, problem });
+        }
+        if (url.pathname === "/staff/donors") {
+          if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
+          if (request.method === "GET") return json({ ...await (await store(env, { op: "donor", do: "desk" })).json(), kinds: LEDGER, today: localDay(), square: !!await link(env, "square"), brevo: !!await link(env, "brevo"), preview: await donorTicket(env, "preview", "preview", 3600000), previewOwner: await donorTicket(env, "preview-owner", "preview", 3600000) });
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          return donorDesk(env, (await request.json().catch(() => null)) || {}, who, json);
+        }
+        if (url.pathname === "/staff/stays" && request.method === "GET") {
+          if (!who.can("stays")) return no();
+          const g = k => url.searchParams.get(k) || "", from = dayOf(g("from")), to = dayOf(g("to")), next = d => new Date(Date.parse(d) + DAY).toISOString().slice(0, 10);
+          if ([from, to].some(d => d && isNaN(Date.parse(d)))) return json({ error: "Please check the days." }, 400);
+          return json(await (await store(env, { op: "stays", q: clean(g("q"), 60), show: g("show"), all: !!g("all"), skip: Math.max(0, parseInt(g("skip")) || 0), from: from ? moment(from, "00:00") : 0, to: to ? moment(next(to), "00:00") : 9e15 })).json());
+        }
+        if (url.pathname.startsWith("/staff/accounting")) {
+          if (!who.can("accounting")) return no();
+          const part = url.pathname.slice(17), q = k => url.searchParams.get(k) || "";
+          if (part === "/file" && ["GET", "POST"].includes(request.method)) return bookFile(env, request, url, who, json, cors);
+          if (part === "/hours" && request.method === "GET") {
+            if (!dayOf(q("from")) || !dayOf(q("to")) || q("from") > q("to") || Date.parse(q("to")) - Date.parse(q("from")) > 62 * DAY) return json({ error: "Please check the days of this pay period." }, 400);
+            try { return json({ people: await squareHours(env, q("from"), q("to")) }); } catch (e) { return json({ error: e.message }, 502); }
+          }
+          if (part) return json({ error: "not found" }, 404);
+          if (request.method === "GET") return json(await bookStats(env, /^20\d\d$/.test(q("year")) ? q("year") : localDay().slice(0, 4), !!q("fresh")));
+          if (request.method === "POST") return bookDesk(env, (await request.json().catch(() => null)) || {}, who, json);
         }
         if (url.pathname === "/staff/cameras") {
           if (!who.manager) return json({ error: "Only the manager can do this." }, 403);
@@ -1541,6 +2122,22 @@ export default {
           const r = await store(env, { op: "cameraSave", id: id || crypto.randomUUID(), name, place: personName(b.place), url: u.href });
           if (r.ok) await note(env, who.name, (id ? "Changed" : "Added") + " the camera " + name);
           return json(await r.json(), r.status);
+        }
+        if (url.pathname === "/staff/residents") {
+          if (!who.can("residents")) return no();
+          if (request.method === "GET") return json(await (await store(env, { op: "residents" })).json());
+          if (request.method !== "POST") return json({ error: "not found" }, 404);
+          const b = (await request.json().catch(() => null)) || {};
+          if (b.action === "fine") {
+            if (![b.key, b.fine].every(x => /^[0-9a-f-]{36}$/.test(x || "")) || typeof b.id !== "string" || typeof b.since !== "number") return json({ error: "unknown action" }, 400);
+            const r = await store(env, { op: "fine", action: "give", id: b.key, bunk: b.id, since: b.since, type: b.fine, cents: b.cents, by: who.name }), { what, ...d } = await r.json();
+            if (what) await note(env, who.name, what);
+            return json(d, r.status);
+          }
+          if (b.action !== "left" || typeof b.id !== "string" || typeof b.since !== "number") return json({ error: "unknown action" }, 400);
+          const r = await store(env, { op: "bunk", action: "free", id: b.id, since: b.since, by: who.name }), d = await r.json();
+          if (r.ok) await note(env, who.name, d.what);
+          return json(r.ok ? { ok: true } : d, r.status);
         }
         if (url.pathname === "/staff/bunks") {
           if (!who.can("bunks")) return no();
@@ -1562,6 +2159,14 @@ export default {
             return json({ ok: true });
           }
           if (!who.manager) return json({ error: "Only the manager can change bunks." }, 403);
+          if (["fineAdd", "fineRemove", "fineDrop"].includes(b.action)) {
+            const name = clean(b.name, 60), typed = String(b.amount ?? "").trim(), cents = /^\d{1,4}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : 0;
+            if (b.action === "fineAdd" && !name) return json({ error: "Please type what the fine is for." }, 400);
+            if (b.action === "fineAdd" && cents < 100) return json({ error: "Please type the amount in dollars, at least 1." }, 400);
+            const r = await store(env, { op: "fine", action: { fineAdd: "typeAdd", fineRemove: "typeRemove", fineDrop: "drop" }[b.action], name, cents, id: String(b.id || ""), type: String(b.id || "") }), { what, ...d } = await r.json();
+            if (what) await note(env, who.name, what);
+            return json(d, r.status);
+          }
           const name = personName(b.name), from = Number(b.from), to = Number(b.to);
           if (["give", "save"].includes(b.action) && !name) return json({ error: "Please type the person's name." }, 400);
           if (["add", "removeMany"].includes(b.action)) {
@@ -1616,18 +2221,25 @@ export default {
             const d = await (await store(env, { op: "admin", since: localDay(29) })).json();
             const [sq, tm] = await Promise.all([link(env, "square"), link(env, "team")]);
             const days = Array.from({ length: 30 }, (_, n) => localDay(29 - n));
-            return json({ ...d, square: { on: !!sq, checked: tm?.checked || 0, problem: tm?.problem || "" }, days, pages: PAGES.filter(p => !p.manager && !p.everyone).map(({ key, name, about }) => ({ key, name, about })), check: await checkPages(env), texts: !!(env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM), emails: !!(env.EMAIL && env.REPORT_TO) });
+            return json({ ...d, square: { on: !!sq, checked: tm?.checked || 0, problem: tm?.problem || "" }, days, pages: PAGES.filter(p => !p.manager && !p.everyone).map(({ key, name, about }) => ({ key, name, about })), check: await checkAll(env), texts: !!(env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM), emails: !!(env.EMAIL && env.REPORT_TO) });
           }
           if (request.method !== "POST") return json({ error: "not found" }, 404);
           const b = (await request.json().catch(() => null)) || {};
           const pass = async (r, what) => { if (r.ok) await note(env, who.name, what); return json(await r.json(), r.status); };
 
-          if (area === "pages") return json(await checkPages(env, { now: true, lock: b.action === "lock", by: who.name }));
+          if (area === "pages") return json(await checkAll(env, { now: true, lock: b.action === "lock", by: who.name }));
 
           if (area === "groups") {
             const all = (await (await store(env, { op: "admin", since: "9" })).json()).groups, old = all.find(g => g.id === id);
             if (id && !old) return json({ error: "That position is no longer on the list." }, 404);
+            if (b.action === "remove" && old?.square) return json({ error: "This job title comes from Square. Delete it there." }, 409);
+            if (!id && await link(env, "square")) return json({ error: "Add the job title in Square. It shows up here by itself." }, 409);
             if (b.action === "remove" && old) return pass(await store(env, { op: "groupRemove", id }), "Deleted the position " + old.name);
+            if (b.action === "page" && old) {
+              const p = PAGES.find(p => p.key === b.page && !p.manager && !p.everyone);
+              if (!p) return json({ error: "That page cannot be given to a group." }, 400);
+              return pass(await store(env, { op: "groupPage", id, page: p.key, on: b.on === true }), b.on === true ? `Let the group ${old.name} open ${p.name}` : `Closed ${p.name} for the group ${old.name}`);
+            }
             if (b.action === "taskAdd" && old) {
               const text = clean(b.text, 200).replace(/\s+/g, " ");
               if (!text) return json({ error: "Please type the assignment." }, 400);
@@ -1637,12 +2249,12 @@ export default {
               const t = old.tasks.find(t => t.id === b.task);
               return t ? pass(await store(env, { op: "groupTask", id, remove: t.id }), `Removed an assignment for ${old.name}: ${t.text}`) : json({ ok: true, tasks: old.tasks });
             }
-            const name = personName(b.name), pages = PAGES.filter(p => !p.manager && !p.everyone && Array.isArray(b.pages) && b.pages.includes(p.key)).map(p => p.key);
+            const name = old?.square ? old.name : personName(b.name), pages = PAGES.filter(p => !p.manager && !p.everyone && Array.isArray(b.pages) && b.pages.includes(p.key)).map(p => p.key);
             if (!name) return json({ error: "Please type a name for the position." }, 400);
-            return pass(await store(env, { op: "groupSave", id: id || crypto.randomUUID(), name, pages }), (id ? "Changed" : "Added") + " the position " + name + ": " + (pages.join(", ") || "no pages"));
+            return pass(await store(env, { op: "groupSave", id: id || crypto.randomUUID(), name, pages, square: old?.square }), (id ? "Changed" : "Added") + " the position " + name + ": " + (pages.join(", ") || "no pages"));
           }
 
-          // employees are added, changed and let go in Square. Here is only what Square does not have: password and position
+          // employees are added, changed and let go in Square. Here is only what Square does not have: the password, and the pages of each job title
           if (!id) {
             if (b.action !== "sync") return json({ error: "Employees are added in Square." }, 400);
             if (!await link(env, "square")) return json({ error: "Connect Square first, on the Connections page." }, 400);
@@ -1653,6 +2265,7 @@ export default {
           if (!person || id === "manager") return json({ error: "That person is no longer on the list." }, 404);
           if (b.action === "password" && person.off) return json({ error: person.name + " is not active in Square." }, 409);
           if (b.action === "password") { await note(env, who.name, "Made a new password for " + person.name); return json(await firstPassword(env, person)); }
+          if (b.action === "position" && person.square && await link(env, "square")) return json({ error: "The position is the job title in Square. Change it there." }, 409);
           if (b.action === "position") return pass(await store(env, { op: "personSave", id, grp: typeof b.group === "string" && b.group ? b.group : null }), "Changed the position of " + person.name);
           if (b.action === "remove" && person.square && !person.off) return json({ error: "This employee is still active in Square. Make them inactive there." }, 409);
           if (b.action === "remove") return pass(await store(env, { op: "personRemove", id }), "Removed " + person.name);

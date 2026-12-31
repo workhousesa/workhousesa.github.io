@@ -220,6 +220,7 @@
     <div class="phead"><h1>Bunks</h1></div>
     <p class="msg err" id="err" role="alert" hidden></p>
     <p class="secp" id="sum"></p>
+    <div id="due"></div>
     <h2>Available now <span class="count" id="nFree">0</span></h2><div id="free"></div>
     <h2>Who is in which bunk <span class="count" id="nRoster">0</span></h2><p class="secp">Send update emails the person their bunk number and the day they are paid until.</p><div id="roster"></div>
     <h2>All bunks <span class="count" id="nAll">0</span></h2><div id="all"></div>
@@ -235,13 +236,13 @@
   const { $, esc, ago, call, fail } = Staff;
   const byPlace = list => [...new Set(list.map(b => b.place))].map(p => [p, list.filter(b => b.place === p)]);
   const head = (p, list) => p ? '<h3>' + esc(p) + '</h3>' : list.some(b => b.place) ? '<h3>No room or house</h3>' : '';
-  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.guest ? '<span class="when">' + (b.paid_until ? 'Paid until ' + new Date(b.paid_until + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not paid') + '</span>' : '') + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
+  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.guest ? '<span class="when">' + (b.paid_until ? (b.paid_until <= Staff.today() ? 'Time is up: ' : 'Paid until ') + new Date(b.paid_until + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not paid') + '</span>' : '') + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
   async function load() {
     const list = (await call('/staff/bunks')).bunks, free = list.filter(b => b.state === 'free'), n = s => list.filter(b => b.state === s).length;
     $('err').hidden = true; $('nFree').textContent = free.length; $('nAll').textContent = list.length;
     $('sum').textContent = list.length ? n('taken') + ' taken, ' + n('out') + ' out of use. This page updates by itself every minute.' : '';
     $('free').innerHTML = byPlace(free).map(([p, l]) => head(p, list) + '<div class="nos">' + l.map(b => '<b>' + b.number + '</b>').join('') + '</div>').join('') || '<p class="none">' + (list.length ? 'No bunk is free right now.' : 'There are no bunks yet. The manager adds them.') + '</p>';
-    const taken = list.filter(b => b.state === 'taken'); $('nRoster').textContent = taken.length;
+    const taken = list.filter(b => b.state === 'taken'); Staff.due($('due'), taken); $('nRoster').textContent = taken.length;
     $('roster').innerHTML = byPlace(taken).map(([p, l]) => head(p, list) + '<table class="roster"><thead><tr><th>Bunk</th><th>Name</th><th>Email</th><th><span class="when">Update</span></th></tr></thead><tbody>' + l.map(b => '<tr><td><b>' + b.number + '</b></td><td>' + esc(b.name) + '</td><td>' + (b.email ? '<a href="mailto:' + esc(encodeURIComponent(b.email)) + '">' + esc(b.email) + '</a>' : '<span class="when">No email</span>') + (b.mailed ? '<br><span class="when">Update sent ' + ago(b.mailed) + ' by ' + esc(b.mailed_by) + '</span>' : '') + '</td><td>' + (b.email ? '<button class="act alt" type="button" data-send="' + esc(b.id) + '" data-to="' + esc(b.name + ' at ' + b.email) + '">Send update</button>' : '') + '</td></tr>').join('') + '</tbody></table>').join('') || '<p class="none">Nobody has a bunk yet.</p>';
     $('all').innerHTML = byPlace(list).map(([p, l]) => head(p, list) + '<div class="bunks">' + l.map(b => '<div class="bk ' + b.state + '"><b>' + b.number + '</b>' + says(b) + '</div>').join('') + '</div>').join('');
   }

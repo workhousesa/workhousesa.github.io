@@ -30,6 +30,7 @@
     install: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3"/>',
     policy: '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>',
     me: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[k] + '</svg>';
@@ -48,40 +49,54 @@
   }
   if (!/^staff[-.]/.test(page)) try { endOnService(kept('staffToken')); ['staffToken', 'staffUntil', 'staffName', 'staffManager', 'staffLeft', 'staffPages'].forEach(k => sessionStorage.removeItem(k)); } catch (e) {}
   const kind = new URLSearchParams(location.search).get('kind') === 'daily' ? 'daily' : 'incident';
-  // Staff pages have their own bar instead of the public header: one row with every option and Log out.
+  // Staff pages have their own panel instead of the public header: every option in a list on the left, Settings and
+  // Log out below it. On phones and small windows a Menu button in a bar at the top slides the panel in.
   // It comes from the service: the pages this person's position has. Only our own staff pages can be in it.
   const S = {
-    en: { jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', bunks: 'Bunks', checkin: 'Check-in', bunkadmin: 'Bunks', remote: 'Remote', cameras: 'Cameras', connect: 'Connections', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu',
-          schedule: 'Schedule', over: 'Overview', ajobs: 'Jobs', groups: 'Positions', pages: 'Pages', safe: 'Security' },
-    es: { jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', bunks: 'Literas', checkin: 'Registro', bunkadmin: 'Literas', remote: 'Remoto', cameras: 'Cámaras', connect: 'Conexiones', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal',
-          schedule: 'Horario', over: 'Resumen', ajobs: 'Trabajos', groups: 'Puestos', pages: 'Páginas', safe: 'Seguridad' }
+    en: { donors: 'Donors and owner', accounting: 'Accounting', stays: 'Check-ins and outs', jobs: 'Job posts', incident: 'Incident report', daily: 'Daily report', reports: 'Reports', residents: 'Residents', bunks: 'Bunks', checkin: 'Check-in', bunkadmin: 'Bunks', remote: 'Remote', cameras: 'Cameras', connect: 'Connections', inventory: 'Inventory', reorder: 'Reorder list', settings: 'Settings', out: 'Log out', menu: 'Staff menu', open: 'Menu', close: 'Close', gadmin: 'Admin', gstaff: 'Staff pages',
+          schedule: 'Schedule', over: 'Overview', ajobs: 'Job board', groups: 'Jobs and positions', safe: 'Security' },
+    es: { donors: 'Donantes y dueño', accounting: 'Contabilidad', stays: 'Entradas y salidas', jobs: 'Trabajos', incident: 'Reporte de incidente', daily: 'Reporte diario', reports: 'Reportes', residents: 'Residentes', bunks: 'Literas', checkin: 'Registro', bunkadmin: 'Literas', remote: 'Remoto', cameras: 'Cámaras', connect: 'Conexiones', inventory: 'Inventario', reorder: 'Lista de pedidos', settings: 'Ajustes', out: 'Cerrar sesión', menu: 'Menú del personal', open: 'Menú', close: 'Cerrar', gadmin: 'Administración', gstaff: 'Páginas del personal',
+          schedule: 'Horario', over: 'Resumen', ajobs: 'Bolsa de trabajo', groups: 'Trabajos y puestos', safe: 'Seguridad' }
   };
-  // shorter names on phones and smaller windows, so the row fits next to Log out
-  const SHORT = { en: { jobs: 'Jobs', incident: 'Incident', daily: 'Daily', reorder: 'Reorder' }, es: { incident: 'Incidente', daily: 'Diario', reorder: 'Pedidos' } };
-  const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['groups', 'groups'], ['pages', 'pages'], ['safe', 'safe']]; // the parts of the Admin page
+  const ADMIN = [['over', 'over'], ['jobs', 'ajobs'], ['groups', 'groups'], ['safe', 'safe']]; // the parts of the Admin page
+  const MANAGE = ['admin', 'remote', 'donors', 'accounting', 'cameras', 'connect']; // pages listed under Admin, the others under Staff pages
   function links() {
     let list = []; try { list = JSON.parse(kept('staffPages')) || []; } catch (e) {}
     const tab = location.hash.slice(5).split('/')[0], part = ADMIN.some(a => a[0] === tab) ? tab : 'over';
     return list.filter(p => /^staff-[a-z]+\.html(\?kind=(incident|daily))?$/.test(p.file) && /^[a-z]+$/.test(p.key)).flatMap(p => {
       const [file, q] = p.file.split('?'), here = page === file && (!q || q === 'kind=' + kind);
-      return p.key === 'admin' ? ADMIN.map(([tab, name]) => ({ name, href: p.file + '#tab-' + tab, on: here && part === tab })) : [{ name: p.key, href: p.file, on: here }];
+      return p.key === 'admin' ? ADMIN.map(([tab, name]) => ({ name, admin: true, href: p.file + '#tab-' + tab, on: here && part === tab })) : [{ name: p.key, admin: MANAGE.includes(p.key), href: p.file, on: here }];
     });
   }
+  let menuOpen = false; // only matters on phones and small windows; on computers the panel is always there
   function staffBar() {
-    const head = document.querySelector('header.top'), lang = document.documentElement.lang === 'es' ? 'es' : 'en', t = { ...S[lang], ...(window.innerWidth < 1320 && SHORT[lang]) }, list = links();
-    const old = head.querySelector('.snav'), was = old ? old.scrollLeft : 0;
+    const head = document.querySelector('header.top'), t = S[document.documentElement.lang === 'es' ? 'es' : 'en'], list = links();
+    const old = head.querySelector('.snav'), was = old ? old.scrollTop : 0, now = list.find(l => l.on);
     const own = list.find(l => l.name === 'settings'); // stays in sight next to Log out
+    const link = l => '<a href="' + l.href + '"' + (l.on ? ' class="on" aria-current="page"' : '') + '>' + t[l.name] + '</a>';
+    const group = (title, some) => some.length ? (title ? '<p class="sgroup">' + title + '</p>' : '') + some.map(link).join('') : '';
+    const rest = list.filter(l => l !== own), admin = rest.filter(l => l.admin), daily = rest.filter(l => !l.admin);
     document.body.classList.add('staffpage');
-    head.innerHTML = '<div class="sbar"><a class="shome" href="' + (list.length ? list[0].href : 'staff.html') + '" aria-label="The Work House">' + svg('home') + '</a>'
-      + '<nav class="snav" aria-label="' + t.menu + '">' + list.filter(l => l !== own).map(l => '<a href="' + l.href + '"' + (l.on ? ' class="on" aria-current="page"' : '') + '>' + t[l.name] + '</a>').join('') + '</nav>'
-      + (own ? '<a class="sme' + (own.on ? ' on' : '') + '" href="' + own.href + '"' + (own.on ? ' aria-current="page"' : '') + ' aria-label="' + t.settings + '" title="' + t.settings + '">' + svg('me') + '<span>' + t.settings + '</span></a>' : '')
-      + '<button class="sout" type="button" data-logout>' + t.out + '</button></div>';
-    // on a phone the row slides sideways; keep the page you are on in sight
+    head.innerHTML = '<div class="sbar"><button class="sopen" type="button" aria-controls="spanel" aria-expanded="false">' + svg('menu') + t.open + '</button><b class="snow">' + (now ? t[now.name] : '') + '</b></div>'
+      + '<div class="sback"></div><div class="spanel" id="spanel">'
+      + '<div class="stop"><a class="shome" href="' + (list.length ? list[0].href : 'staff.html') + '">' + svg('home') + '<span>The Work House</span></a><button class="sclose" type="button" aria-label="' + t.close + '">' + svg('close') + '</button></div>'
+      + '<nav class="snav" aria-label="' + t.menu + '">' + group(admin.length && t.gadmin, admin) + group(admin.length && t.gstaff, daily) + '</nav>'
+      + '<div class="send">' + (own ? link(own) : '') + '<button class="sout" type="button" data-logout>' + t.out + '</button></div></div>';
+    head.querySelector('.sopen').onclick = () => showMenu(true);
+    head.querySelector('.sclose').onclick = head.querySelector('.sback').onclick = () => showMenu(false);
+    head.querySelector('.spanel').onclick = e => { if (e.target.closest('a') && menuOpen) showMenu(false); };
+    if (menuOpen) { menuOpen = false; showMenu(true); }
+    // a long list scrolls; keep the page you are on in sight
     const nav = head.querySelector('.snav'), on = nav.querySelector('.on');
-    nav.scrollLeft = was;
-    if (on) { const a = on.offsetLeft; if (a < nav.scrollLeft || a + on.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = a - (nav.clientWidth - on.offsetWidth) / 2; }
-    const edge = () => nav.classList.toggle('more', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
-    nav.onscroll = edge; edge();
+    nav.scrollTop = was;
+    if (on && (on.offsetTop < nav.scrollTop || on.offsetTop + on.offsetHeight > nav.scrollTop + nav.clientHeight)) nav.scrollTop = on.offsetTop - (nav.clientHeight - on.offsetHeight) / 2;
+  }
+  function showMenu(open) {
+    if (open === menuOpen) return;
+    menuOpen = open;
+    const head = document.querySelector('header.top'), b = head.querySelector('.sopen');
+    document.body.classList.toggle('smenu', open); b.setAttribute('aria-expanded', open);
+    (open ? head.querySelector('.sclose') : b).focus();
   }
   document.addEventListener('click', e => {
     if (!e.target.closest('[data-logout]')) return;
@@ -163,7 +178,18 @@
     if (e.target.closest('a')) closeSheet();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
-  if (staff) { window.addEventListener('staffpages', render); window.addEventListener('resize', render); document.fonts.ready.then(render); }
+  if (staff) {
+    window.addEventListener('staffpages', render);
+    document.addEventListener('keydown', e => {
+      if (!menuOpen) return;
+      if (e.key === 'Escape') return showMenu(false);
+      if (e.key !== 'Tab') return; // while it is open, Tab stays inside the panel
+      const all = [...document.querySelectorAll('.spanel a, .spanel button')], first = all.indexOf(document.activeElement);
+      const to = e.shiftKey ? (first <= 0 ? all.length - 1 : -1) : (first === all.length - 1 || first < 0 ? 0 : -1);
+      if (to >= 0) { e.preventDefault(); all[to].focus(); }
+    });
+    matchMedia('(min-width: 800px)').addEventListener('change', () => showMenu(false)); // same width as in official.css
+  }
   window.addEventListener('hashchange', () => {
     atPrices = onHome && location.hash === '#prices';
     if (atPrices) dropHash();
@@ -171,6 +197,13 @@
   });
   const logo = document.querySelector('header.top .logo');
   if (logo && onHome) logo.addEventListener('click', () => { atPrices = false; render(); });
+  // how visitors can tell this is the real site: the address, which nobody else can have
+  const REAL = 'workhousesa.github.io', foot = /^staff[-.]/.test(page) ? null : document.querySelector('footer .wrap');
+  if (foot) {
+    const p = document.createElement('p'), say = () => { p.textContent = document.documentElement.lang === 'es' ? 'Nuestra página verdadera siempre empieza con ' + REAL + '. Si la dirección es otra, no es nuestra. Llame al (210) 836-7736.' : 'Our real site always starts with ' + REAL + '. If the address is different, it is not ours. Call (210) 836-7736.'; };
+    p.className = 'realsite'; p.style.cssText = 'margin:10px 0 0'; say(); foot.append(p);
+    new MutationObserver(say).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  }
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   render();
 

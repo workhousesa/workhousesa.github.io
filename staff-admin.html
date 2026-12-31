@@ -192,6 +192,10 @@
   .checks { border: 0; padding: 0; margin: 0 0 14px; } .checks legend { font-weight: 700; margin-bottom: 4px; }
   .checks label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; min-height: 44px; }
   .checks input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; } .checks small { display: block; color: var(--muted); }
+  .gp { background: #fff; border: 1px solid var(--line); border-radius: 10px; } .gp fieldset { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 6px 24px; margin: 0; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); min-width: 0; } .gp fieldset:last-child { border-bottom: 0; }
+  .gp legend { float: left; padding: 0; } .gp legend b { display: block; font-size: 1.05rem; color: #162e51; } .gp legend small { display: block; color: var(--muted); line-height: 1.4; }
+  .gp .gs { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; } .gp label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid #a9aeb1; border-radius: 8px; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; } .gp label:has(:checked) { background: #e7f2fb; border-color: #005ea2; } .gp input { width: 20px; height: 20px; margin: 0; flex: none; }
+  @media (max-width: 700px) { .gp fieldset { grid-template-columns: minmax(0, 1fr); } }
   .good { color: #00711a; font-weight: 700; } .wrong { color: #b50909; font-weight: 700; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
   .tile { display: block; background: #fff; border: 1px solid var(--line); border-top: 5px solid #005ea2; border-radius: 10px; padding: 14px 16px; text-decoration: none; overflow-wrap: anywhere; }
@@ -205,7 +209,7 @@
   .phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .staff .phead h2 { margin: 0; }
   .tasks { list-style: none; margin: 0 0 14px; padding: 0; } .tasks li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .tasks span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } .tasks .act { flex: none; }
-  .tile .nt { margin-top: 6px; font-weight: 700; color: #005ea2; }
+  .tile .nt { margin-top: 6px; font-weight: 700; color: #005ea2; }  .tile .wrong { color: #b50909; font-weight: 700; }
   .goback { display: inline-block; font-weight: 700; padding: 8px 0; margin-bottom: 8px; }
   .pos { display: flex; align-items: center; gap: 8px; margin: 0 !important; } .pos span { margin: 0 !important; } .pos select { min-height: 44px; font: inherit; font-size: 16px; padding: 6px 10px; }
   .live { grid-template-columns: repeat(3, 1fr); } @media (max-width: 700px) { .live { grid-template-columns: repeat(2, 1fr); } .live .num { padding: 12px; } .live .num b { font-size: 1.6rem !important; } }
@@ -281,10 +285,13 @@
 
     <section data-panel="groups" hidden>
       <div id="groupTiles">
-        <p class="secp">Each tile shows the pages that position may open. Click a tile to change them.</p>
+        <p class="secp"><span id="tileText"></span></p>
         <div class="tiles" id="groups"></div>
+        <h2 style="margin-top:28px">Which groups can open each page</h2>
+        <p class="secp" id="gpText"></p>
+        <div class="gp" id="groupPages"></div>
         <div class="phead" style="margin:28px 0 8px"><h2>Employees from Square <span class="count" id="n">0</span></h2><button class="act alt" type="button" id="sync">Check Square now</button></div>
-        <p class="secp">Add, change and let go of employees in Square. They show up here by themselves within 10 minutes. Here you only choose what they may open and give them a password for this website. A job in Square with the same name as a position gives them that position the first time.</p>
+        <p class="secp">Add, change and let go of employees in Square. They show up here by themselves within 10 minutes. Their job title in Square decides which pages they see. Here you only give them a password for this website.</p>
         <p class="msg err" id="sqWarn" hidden></p>
       <div class="msg ok newpw" id="inv" role="status" hidden>
         <p id="invHead"></p>
@@ -296,8 +303,8 @@
         <div class="list" id="list"></div>
       </div>
       <div id="groupPage" hidden>
-        <a class="goback" href="#tab-groups">← All positions</a>
-        <p class="secp">Tick the pages this position may open. Everyone with this position gets those links in their menu, and no others.</p>
+        <a class="goback" href="#tab-groups">← All jobs and positions</a>
+        <p class="secp">Tick the pages for this job. Everyone with this job title in Square gets those links in their menu, and no others. Schedule and Settings are always there.</p>
         <form class="card" id="groupEdit"></form>
         <div id="taskBox">
           <h2>Assignments <span class="count" id="nTask">0</span></h2>
@@ -315,25 +322,18 @@
       </div>
     </section>
 
-    <section data-panel="pages" hidden>
-      <p class="secp">Each page has a code made from everything in it. If even one letter changes, the code changes and no longer fits its lock, and the page stays closed for staff.</p>
-      <table><thead><tr><th>Page</th><th>Code now</th><th>Lock</th><th>Check</th></tr></thead><tbody id="locks"></tbody></table>
-      <p class="secp" id="checked" style="margin:10px 0 14px"></p>
-      <div class="bar-btns"><button class="act alt" type="button" id="checkNow">Check now</button><button class="act" type="button" id="lockNow">Lock the pages as they are</button></div>
-      <p class="secp" style="margin-top:14px">Only lock right after you had the website updated. If a page changed and nobody updated the site, do not lock it: find out why first.</p>
-    </section>
-
     <section data-panel="safe" hidden>
-      <h2>Change your password</h2>
-      <form class="card" id="myPw" style="max-width:520px">
-        <input type="text" name="username" autocomplete="username" hidden>
-        <label class="field"><span>Your current password</span><input type="password" name="current" required maxlength="200" autocomplete="current-password"></label>
-        <label class="field"><span>New password</span><input type="password" name="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
-        <label class="field"><span>New password again</span><input type="password" name="again" required maxlength="200" autocomplete="new-password"></label>
-        <p class="secp">At least 10 characters. If you never chose your own password, the current one is the staff password from Cloudflare. That one also keeps working as your emergency key.</p>
-        <button class="act" type="submit">Save new password</button>
-        <p class="msg" id="myPwMsg" role="status" hidden style="margin:14px 0 0"></p>
-      </form>
+      <h2>Is it really our site?</h2>
+      <p class="secp">The service looks at every page every 15 minutes, at our own address. Each page has a code made from everything in it. If one letter changes, or a page sends people to another site, it no longer fits its lock, and you get a warning here and a text message if those are set up.</p>
+      <p class="msg" id="realNow" role="status"></p>
+      <div class="bar-btns"><button class="act alt" type="button" id="checkNow">Check now</button><button class="act" type="button" id="lockNow">Lock the pages as they are</button></div>
+      <p class="secp" id="checked" style="margin:10px 0 0"></p>
+      <h3>Pages visitors see</h3>
+      <div style="overflow-x:auto"><table><thead><tr><th>Page</th><th>Code now</th><th>Lock</th><th>Check</th></tr></thead><tbody id="openLocks"></tbody></table></div>
+      <h3>Staff pages</h3>
+      <p class="secp">A staff page that does not fit its lock stays closed for staff.</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>Page</th><th>Code now</th><th>Lock</th><th>Check</th></tr></thead><tbody id="locks"></tbody></table></div>
+      <p class="secp" style="margin-top:14px">Only lock right after you had the website updated. If a page changed and nobody updated the site, do not lock it: find out why first.</p>
       <h2>Log everyone out</h2>
       <p class="secp">Lost a phone, or not sure who is logged in? This logs out everyone, you too. Passwords stay the same.</p>
       <button class="act no" type="button" id="allOut">Log everyone out</button>
@@ -352,11 +352,11 @@
   const { $, esc, ago, call, fail } = Staff;
   let D = null;
   const NAMES = { 'index.html': 'Home', 'help.html': 'Get Help', 'jobs.html': 'Find a Job', 'post-job.html': 'Post a Job', 'involved.html': 'Get Involved', 'policies.html': 'Policies',
-    'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-bunkadmin.html': 'Bunks (manager)', 'staff-checkin.html': 'Check-in', 'staff-bunks.html': 'Bunks', 'staff-remote.html': 'Remote', 'staff-cameras.html': 'Cameras', 'staff-connect.html': 'Connections', 'staff-inventory.html': 'Inventory', 'staff-reorder.html': 'Reorder list', 'staff-schedule.html': 'Schedule', 'staff-settings.html': 'Settings' };
-  // the bar at the top links to the parts of this page: #tab-over, #tab-jobs ...
-  const TITLES = { over: 'Overview', jobs: 'Jobs', groups: 'Positions', pages: 'Pages', safe: 'Security' };
+    'index.html': 'Home', 'help.html': 'Get help', 'jobs.html': 'Find a job', 'post-job.html': 'Post a job', 'involved.html': 'Get involved', 'policies.html': 'Policies', 'donors.html': 'Donors’ page', 'owner.html': 'Owner’s page', 'staff.html': 'Staff login', 'staff-setup.html': 'Set up a login', 'staff-admin.html': 'Admin', 'staff-jobs.html': 'Job posts', 'staff-report.html': 'Incident and daily report', 'staff-reports.html': 'Reports', 'staff-bunkadmin.html': 'Bunks (manager)', 'staff-checkin.html': 'Check-in', 'staff-bunks.html': 'Bunks', 'staff-donors.html': 'Donors', 'staff-accounting.html': 'Accounting', 'staff-stays.html': 'Check-ins and outs', 'staff-residents.html': 'Residents', 'staff-remote.html': 'Remote', 'staff-cameras.html': 'Cameras', 'staff-connect.html': 'Connections', 'staff-inventory.html': 'Inventory', 'staff-reorder.html': 'Reorder list', 'staff-schedule.html': 'Schedule', 'staff-settings.html': 'Settings' };
+  // the panel on the left links to the parts of this page: #tab-over, #tab-jobs ...
+  const TITLES = { over: 'Overview', jobs: 'Job board', groups: 'Jobs and positions', safe: 'Security' };
   function openTab() {
-    let t = location.hash.replace('#tab-', '').split('/')[0]; if (!Object.hasOwn(TITLES, t)) t = 'over';
+    let t = location.hash.replace('#tab-', '').split('/')[0]; if (t === 'pages') t = 'safe'; if (!Object.hasOwn(TITLES, t)) t = 'over';
     $('title').textContent = TITLES[t]; document.title = TITLES[t] + ' · Admin · The Work House';
     document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== t; });
     $('err').hidden = true; window.scrollTo({ top: 0, behavior: 'instant' });
@@ -368,8 +368,8 @@
   const options = now => '<option value="">No position</option>' + D.groups.map(g => '<option value="' + esc(g.id) + '"' + (g.id === now ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('');
   const nicePhone = p => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
   const ticks = on => '<fieldset class="checks"><legend>Pages</legend>' + D.pages.map(p => '<label><input type="checkbox" name="pages" value="' + esc(p.key) + '"' + (on.includes(p.key) ? ' checked' : '') + '><span>' + esc(p.name) + '<small>' + esc(p.about) + '</small></span></label>').join('') + '</fieldset>';
-  const groupForm = g => '<label class="field"><span>Position name</span><input type="text" name="name" required maxlength="60" autocomplete="off" value="' + esc(g ? g.name : '') + '"></label>' + ticks(g ? g.pages : [])
-    + '<div class="bar-btns"><button class="act" type="submit">' + (g ? 'Save' : 'Add position') + '</button>' + (g ? '<button class="act no" type="button" data-remove>Delete position</button>' : '') + '</div>';
+  const groupForm = g => (g && g.square ? '' : '<label class="field"><span>Position name</span><input type="text" name="name" required maxlength="60" autocomplete="off" value="' + esc(g ? g.name : '') + '"></label>') + ticks(g ? g.pages : [])
+    + '<div class="bar-btns"><button class="act" type="submit">' + (g ? 'Save' : 'Add position') + '</button>' + (g && !g.square ? '<button class="act no" type="button" data-remove>Delete position</button>' : '') + '</div>';
 
   function drawOverview() {
     const sum = (n, k, page) => D.visits.filter(v => D.days.slice(-n).includes(v.day) && (!page || v.page === page)).reduce((t, v) => t + v[k], 0);
@@ -450,20 +450,26 @@
     });
   });
   // the employees come from Square; here they only get a position and a password
+  const sees = p => { // which position's pages this person has now, when that is not simply their job title
+    const g = D.groups.find(g => g.id === p.grp);
+    return !g ? 'Sees only Schedule and Settings' : p.job && g.name.toLowerCase() === p.job.toLowerCase() ? (g.chosen ? '' : 'Sees only Schedule and Settings') : 'Keeps the pages of ' + esc(g.name) + (p.job ? ' until you choose pages for ' + esc(p.job) : '');
+  };
   function drawPeople() {
     const on = D.people.filter(p => !p.off), q = D.square;
     $('n').textContent = on.length; $('sync').hidden = !q.on;
     $('sqWarn').hidden = q.on && !q.problem; $('sqWarn').innerHTML = q.on ? esc(q.problem) : 'Square is not connected yet. <a href="staff-connect.html">Connect Square</a> and your employees appear here.';
     $('list').innerHTML = [...D.people].sort((a, b) => a.off - b.off || a.name.localeCompare(b.name)).map(p => '<div class="post person" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"><h3>' + esc(p.name) + (p.login !== p.name.toLowerCase() ? ' <span class="when">username ' + esc(p.login) + '</span>' : '') + '</h3>'
-      + '<span class="when">' + [p.off ? '<b class="wrong">Not active in Square, login closed</b>' : !p.square ? '<b class="wrong">Not in Square</b>' : esc(p.job), esc(nicePhone(p.phone)), esc(p.email), p.off ? '' : !p.ready ? 'No password yet' : p.last ? 'Last logged in ' + ago(p.last) : 'Not logged in yet'].filter(Boolean).join(' · ') + '</span>'
-      + '<div class="bar-btns">' + (p.off ? '' : '<label class="field pos"><span>Position</span><select data-pos>' + options(p.grp) + '</select></label><button class="act alt" type="button" data-do="password">' + (p.ready ? 'New password' : 'Make a login') + '</button>') + (p.off || !p.square ? '<button class="act no" type="button" data-do="remove">Remove</button>' : '') + '</div></div>').join('') || '<p class="none">No employees yet.</p>';
+      + '<span class="when">' + [p.off ? '<b class="wrong">Not active in Square, login closed</b>' : !p.square ? '<b class="wrong">Not in Square</b>' : p.job ? '<b>' + esc(p.job) + '</b>' : '<b class="wrong">No job title in Square</b>', p.off || !p.square ? '' : sees(p), esc(nicePhone(p.phone)), esc(p.email), p.off ? '' : !p.ready ? 'No password yet' : p.last ? 'Last logged in ' + ago(p.last) : 'Not logged in yet'].filter(Boolean).join(' · ') + '</span>'
+      + '<div class="bar-btns">' + (p.off ? '' : (q.on && p.square ? '' : '<label class="field pos"><span>Position</span><select data-pos>' + options(p.grp) + '</select></label>') + '<button class="act alt" type="button" data-do="password">' + (p.ready ? 'New password' : 'Make a login') + '</button>') + (p.off || !p.square ? '<button class="act no" type="button" data-do="remove">Remove</button>' : '') + '</div></div>').join('') || '<p class="none">No employees yet.</p>';
   }
   // #tab-groups shows a tile per position; #tab-groups/<id> is the page of one position, #tab-groups/new adds one
   const openGroup = () => (location.hash.match(/^#tab-groups\/(.+)$/) || [])[1] || '';
   function drawGroups() {
     const names = g => D.pages.filter(p => g.pages.includes(p.key)).map(p => '<span>' + esc(p.name) + '</span>').join('') || '<span>No pages yet</span>';
-    $('groups').innerHTML = D.groups.map(g => '<a class="tile" href="#tab-groups/' + esc(g.id) + '"><b>' + esc(g.name) + '</b>' + names(g) + (g.tasks.length ? '<span class="nt">' + g.tasks.length + (g.tasks.length === 1 ? ' assignment' : ' assignments') + '</span>' : '') + '</a>').join('') + '<a class="tile plus" href="#tab-groups/new"><b>+ New position</b></a>';
-    const id = openGroup(), g = D.groups.find(x => x.id === id), one = !!g || id === 'new';
+    const on = D.square.on, team = g => D.people.filter(p => !p.off && (g.square ? (p.job || '').toLowerCase() === g.name.toLowerCase() : p.grp === g.id)).map(p => esc(p.name));
+    $('tileText').textContent = on ? 'Each tile is a job title from Square. Press a tile to choose the pages people with that job see. Add, rename or delete job titles in Square; they change here within 10 minutes.' : 'Each tile shows the pages that position may open. Press a tile to change them.';
+    $('groups').innerHTML = [...D.groups].sort((a, b) => !a.square - !b.square).map(g => '<a class="tile" href="#tab-groups/' + esc(g.id) + '"><b>' + esc(g.name) + '</b>' + (g.chosen ? names(g) : '<span class="wrong">Choose the pages</span>') + '<span class="nt">' + (team(g).join(', ') || 'Nobody has this job') + '</span>' + (on && !g.square ? '<span class="nt wrong">Not a job title in Square</span>' : '') + (g.tasks.length ? '<span class="nt">' + g.tasks.length + (g.tasks.length === 1 ? ' assignment' : ' assignments') + '</span>' : '') + '</a>').join('') + (on ? '' : '<a class="tile plus" href="#tab-groups/new"><b>+ New position</b></a>');
+    const id = openGroup(), g = D.groups.find(x => x.id === id), one = !!g || (id === 'new' && !on);
     $('groupTiles').hidden = one; $('groupPage').hidden = !one;
     $('groupEdit').innerHTML = one ? groupForm(g) : '';
     $('taskBox').hidden = !g; $('taskForm').hidden = true; $('taskOpen').hidden = false; $('taskForm').reset(); if (g) drawTasks(g);
@@ -473,16 +479,25 @@
     $('nTask').textContent = g.tasks.length; $('taskWarn').hidden = !g.tasks.length || g.pages.includes('daily');
     $('tasks').innerHTML = g.tasks.map(t => '<li><span>' + esc(t.text) + '</span><button class="act no" type="button" data-task="' + esc(t.id) + '" aria-label="Remove ' + esc(t.text) + '">Remove</button></li>').join('') || '<li><span class="when">No assignments yet.</span></li>';
   }
-  function drawPages(c) {
-    const say = { ok: '<span class="good">Fits</span>', changed: '<span class="wrong">Changed</span>', new: '<span class="wrong">Not locked yet</span>', unknown: '<span class="wrong">Not checked</span>' };
-    $('locks').innerHTML = c.files.map(f => '<tr><td>' + esc(NAMES[f.file] || f.file) + '</td><td><code class="c">' + esc(f.code || '-') + '</code></td><td><code class="c">' + esc(f.lock || '-') + '</code></td><td>' + say[f.state] + '</td></tr>').join('');
-    const t = Math.min(...c.files.map(f => f.checked));
-    $('checked').textContent = (c.problem ? c.problem + ' ' : '') + (t ? 'Last checked ' + ago(t) + '.' : '');
-    const bad = c.files.filter(f => f.state !== 'ok');
-    $('pageWarn').hidden = !bad.length;
-    $('pageWarn').textContent = bad.some(f => f.state === 'changed') ? 'Some staff pages changed since you locked them, so they are closed for staff. Open Pages at the top.' : 'The staff pages are not locked yet, so they are closed for staff. Open Pages at the top.';
+  // every page with a tick for each group. A tick is saved right away
+  function drawGroupPages() {
+    const on = D.square.on, gs = [...D.groups].sort((a, b) => !a.square - !b.square || (a.name < b.name ? -1 : 1));
+    $('gpText').textContent = (on ? 'Each group is a job title from Square, and people join the group of their job title by themselves. ' : 'Connect Square to get its job titles as groups. ') + 'Tick a group to let everyone in it open the page. It is saved right away. Everyone can open Schedule and Settings. Pages that are not listed here are only for the manager.';
+    $('groupPages').innerHTML = gs.length ? D.pages.map(p => '<fieldset data-page="' + esc(p.key) + '"><legend><b>' + esc(p.name) + '</b><small>' + esc(p.about) + '</small></legend><div class="gs">' + gs.map(g => '<label><input type="checkbox" value="' + esc(g.id) + '"' + (g.pages.includes(p.key) ? ' checked' : '') + '>' + esc(g.name) + '</label>').join('') + '</div></fieldset>').join('') : '<p class="none">There are no groups yet. ' + (on ? 'Add job titles in Square, and they show up here within 10 minutes.' : '') + '</p>';
   }
-  async function load() { [D, jobs] = await Promise.all([call('/staff/admin'), call('/staff/jobs')]); drawOverview(); drawOrders(); drawJobs(); drawPeople(); drawGroups(); drawPages(D.check); }
+  function drawPages(c) {
+    const say = { ok: '<span class="good">Fits</span>', changed: '<span class="wrong">Changed</span>', new: '<span class="wrong">Not locked yet</span>', unknown: '<span class="wrong">Not checked</span>', moved: '<span class="wrong">Sends people to another place</span>', gone: '<span class="wrong">Page is gone</span>' };
+    const rows = l => l.map(f => '<tr><td>' + esc(NAMES[f.file] || f.file) + '</td><td><code class="c">' + esc(f.code || '-') + '</code></td><td><code class="c">' + esc(f.lock || '-') + '</code></td><td>' + say[f.state] + '</td></tr>').join('');
+    $('locks').innerHTML = rows(c.files); $('openLocks').innerHTML = rows(c.open.files);
+    const t = Math.min(...c.files.concat(c.open.files).map(f => f.checked)), no = c.problem || c.open.problem;
+    $('checked').textContent = (no ? no + ' ' : '') + (t ? 'Last checked ' + ago(t) + '.' : '');
+    const bad = c.files.filter(f => f.state !== 'ok'), out = c.open.files.filter(f => f.state !== 'ok'), has = (l, x) => l.some(f => f.state === x), go = ' <a href="#tab-safe">Open Security</a>';
+    const say2 = [has(out, 'moved') && 'Our website sends visitors to another place. Find out why right away.', has(out, 'gone') && 'A page for visitors is gone.', has(out, 'changed') && 'Pages that visitors see changed since you locked them. If you did not have the site updated, find out why.',
+      bad.length && (has(bad, 'changed') ? 'Some staff pages changed since you locked them, so they are closed for staff.' : 'The staff pages are not locked or checked yet, so they are closed for staff.')].filter(Boolean);
+    $('pageWarn').hidden = !say2.length; $('pageWarn').innerHTML = say2.join('<br>') + go;
+    const all = !bad.length && !out.length; $('realNow').className = 'msg ' + (all ? 'ok' : 'err'); $('realNow').textContent = all ? 'Yes. Every page is ours, unchanged, and sends nobody to another site.' : say2.join(' ') || 'Not every page is locked or checked yet.';
+  }
+  async function load() { [D, jobs] = await Promise.all([call('/staff/admin'), call('/staff/jobs')]); drawOverview(); drawOrders(); drawJobs(); drawPeople(); drawGroups(); drawGroupPages(); drawPages(D.check); }
   async function loadLog() {
     $('log').innerHTML = (await call('/staff/log')).map(l => '<p><span class="' + (l.what.startsWith('Wrong') ? 'bad' : '') + '">' + esc(l.who) + ': ' + esc(l.what) + '</span> <span class="when">' + new Date(l.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span></p>').join('');
   }
@@ -505,7 +520,7 @@
     if (!confirm(action === 'password' ? 'Make a password for ' + name + '? An old one stops working right away.' : 'Remove ' + name + '? They are logged out right away and can no longer log in.')) return;
     act(b, async () => { const d = await call('/staff/people/' + id, { action }); await load(); if (action === 'password') showPassword(d); });
   });
-  const saveGroup = (f, id) => call('/staff/groups' + (id ? '/' + id : ''), { action: 'save', name: f.elements.name.value, pages: [...f.querySelectorAll('[name=pages]:checked')].map(x => x.value) });
+  const saveGroup = (f, id) => call('/staff/groups' + (id ? '/' + id : ''), { action: 'save', name: f.elements.name ? f.elements.name.value : '', pages: [...f.querySelectorAll('[name=pages]:checked')].map(x => x.value) });
   const groupsDone = async () => { await load(); location.hash = '#tab-groups'; };
   $('groupEdit').addEventListener('submit', e => { e.preventDefault(); const id = openGroup(); act(e.submitter, async () => { await saveGroup(e.target, id === 'new' ? '' : id); await groupsDone(); }); });
   $('groupEdit').addEventListener('click', e => {
@@ -521,21 +536,12 @@
   $('taskCancel').addEventListener('click', () => taskForm(false));
   $('taskForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { await taskCall({ action: 'taskAdd', text: f.elements.text.value }); f.reset(); f.elements.text.focus(); }); });
   $('tasks').addEventListener('click', e => { const b = e.target.closest('[data-task]'); if (b && confirm('Remove this assignment? Reports already sent keep it.')) act(b, () => taskCall({ action: 'taskRemove', task: b.dataset.task })); });
+  $('groupPages').addEventListener('change', e => act(e.target, async () => {
+    const x = e.target, g = D.groups.find(g => g.id === x.value), on = x.checked;
+    try { g.pages = (await call('/staff/groups/' + g.id, { action: 'page', page: x.closest('[data-page]').dataset.page, on })).pages; g.chosen = 1; drawGroups(); } catch (y) { x.checked = !on; throw y; }
+  }));
   $('checkNow').addEventListener('click', e => act(e.target, async () => drawPages(await call('/staff/pages', { action: 'check' }))));
   $('lockNow').addEventListener('click', e => { if (confirm('Lock the pages as they are now? Only do this if you know the website was just updated.')) act(e.target, async () => drawPages(await call('/staff/pages', { action: 'lock' }))); });
-  $('myPw').addEventListener('submit', e => {
-    e.preventDefault(); const f = e.target, F = f.elements, box = $('myPwMsg'), say = (t, ok) => { box.textContent = t; box.className = 'msg ' + (ok ? 'ok' : 'err'); box.hidden = false; };
-    box.hidden = true;
-    if (F.password.value !== F.again.value) return say('The two new passwords are not the same.');
-    act(e.submitter, async () => {
-      try {
-        const me = await call('/staff/me'); F.username.value = me.username;
-        const d = await call('/staff/me', { action: 'login', username: me.username, password: F.password.value, current: F.current.value });
-        sessionStorage.setItem('staffToken', d.token); sessionStorage.setItem('staffUntil', d.until); Staff.renew(d.token);
-        f.reset(); say('Saved. Next time, log in with “' + d.username + '” and your new password. Other phones and computers are logged out.', true); loadLog().catch(() => {});
-      } catch (x) { say(x.message); }
-    });
-  });
   $('allOut').addEventListener('click', () => { if (confirm('Log everyone out now? You will need to log in again too.')) act(null, async () => { await call('/staff/logout-all', {}); Staff.leave(); }); });
   if (Staff.ok && Staff.manager) { openTab(); load().catch(fail); }
   if (Staff.ok) { lookAgain(); setInterval(lookAgain, 60000); document.addEventListener('visibilitychange', lookAgain); }

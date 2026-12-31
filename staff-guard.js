@@ -26,7 +26,7 @@
   // Ask the service before showing anything: is this page part of this person's position, and does the page's code
   // fit its lock (is it really our page, unchanged)?
   const file = location.pathname.split('/').pop();
-  const key = { 'staff-admin.html': 'admin', 'staff-bunkadmin.html': 'bunkadmin', 'staff-bunks.html': 'bunks', 'staff-schedule.html': 'schedule', 'staff-checkin.html': 'checkin', 'staff-remote.html': 'remote', 'staff-cameras.html': 'cameras', 'staff-connect.html': 'connect', 'staff-jobs.html': 'jobs', 'staff-reports.html': 'reports', 'staff-inventory.html': 'inventory', 'staff-reorder.html': 'reorder', 'staff-settings.html': 'settings' }[file]
+  const key = { 'staff-admin.html': 'admin', 'staff-bunkadmin.html': 'bunkadmin', 'staff-bunks.html': 'bunks', 'staff-donors.html': 'donors', 'staff-accounting.html': 'accounting', 'staff-stays.html': 'stays', 'staff-residents.html': 'residents', 'staff-schedule.html': 'schedule', 'staff-checkin.html': 'checkin', 'staff-remote.html': 'remote', 'staff-cameras.html': 'cameras', 'staff-connect.html': 'connect', 'staff-jobs.html': 'jobs', 'staff-reports.html': 'reports', 'staff-inventory.html': 'inventory', 'staff-reorder.html': 'reorder', 'staff-settings.html': 'settings' }[file]
     || (file === 'staff-report.html' ? (new URLSearchParams(location.search).get('kind') === 'daily' ? 'daily' : 'incident') : '');
   const root = document.documentElement, ready = new Promise(r => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', r) : r());
   root.style.visibility = 'hidden';
@@ -50,7 +50,7 @@
     if (!d.ok && d.why === 'password') return end('pick'); // still the first password: the login page asks for an own one
     if (!d.ok && d.why === 'position') return stop('Not part of your position', 'Your position does not include this page. Ask the manager if you need it.');
     if (!d.ok) return stop('This page did not pass its check', d.state === 'unknown' ? 'The page could not be compared with its lock just now. Please try again in a moment.'
-      : 'Its code does not fit its lock, so it stays closed. Please tell the manager. The manager can check it on the Pages page.', true);
+      : 'Its code does not fit its lock, so it stays closed. Please tell the manager. The manager can check it in Admin, under Security.', true);
     await ready;
     if (d.state === 'ok') { const p = document.createElement('p'); p.className = 'pagecode'; p.textContent = '✓ Checked Work House page · code ' + d.code; document.querySelector('main .wrap').append(p); }
     root.style.visibility = '';

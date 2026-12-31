@@ -7,6 +7,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JobStore"] }],
   // Keeps settings typed into Cloudflare's own page (STAFF_PASSWORD, TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM, ALERT_TO)
   "keep_vars": true,
+  // Checks every 15 minutes that the pages are still ours and send nobody to another site
+  "triggers": { "crons": ["*/15 * * * *"] },
   // Emails the staff reports. REPORT_TO (who gets them) is typed into Cloudflare, not here, because this file is public
   "send_email": [{ "name": "EMAIL" }],
   "vars": {

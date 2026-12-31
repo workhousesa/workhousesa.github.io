@@ -184,6 +184,7 @@
   .show { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; } .show button[aria-pressed=true] { background: #162e51 !important; color: #fff !important; }
   dialog { width: min(480px, calc(100vw - 24px)); border: 0; border-radius: 12px; padding: 22px; color: var(--ink); } dialog::backdrop { background: rgba(0,0,0,.5); }
   dialog h2 { margin: 0 0 4px !important; } dialog .act { min-height: 46px; }
+  .ftypes { list-style: none; margin: 0 0 14px; padding: 0; } .ftypes:empty { display: none; } .ftypes li { display: flex; align-items: center; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); } .ftypes span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } .ftypes small { display: block; } .ftypes .act { flex: none; min-height: 40px; }
 </style>
 <link rel="stylesheet" href="official.css">
 </head>
@@ -221,13 +222,18 @@
     <div class="phead"><h1>Bunks</h1></div>
     <p class="msg err" id="err" role="alert" hidden></p>
     <p class="msg ok" id="ok" role="status" hidden></p>
-    <details class="old" id="addBox" style="margin:0 0 20px"><summary>Add or delete bunks</summary>
+    <div id="due" style="margin-bottom:24px"></div>
+    <details class="old" id="addBox" style="margin:0 0 20px"><summary>Bunk options</summary>
+      <h3>Add or delete bunks</h3>
       <form class="card addb" id="add">
         <label class="field"><span>First number</span><input type="number" name="from" min="1" max="99999" step="1" inputmode="numeric" required value="1"></label>
         <label class="field"><span>Last number</span><input type="number" name="to" min="1" max="99999" step="1" inputmode="numeric" required value="100"></label>
         <label class="field w"><span>Room or house (optional)</span><input type="text" name="place" maxlength="60" autocomplete="off" list="places"></label><datalist id="places"></datalist>
         <button class="act" type="submit" value="add">Create these bunks</button><button class="act no" type="submit" value="removeMany">Delete these bunks</button>
       </form>
+      <h3>Fines</h3><p class="secp">Each fine you add here is a button when you press Fine on a bunk. The person must pay it before or together with the next rent.</p>
+      <div class="card"><ul class="ftypes" id="ftypes"></ul>
+        <form class="addb" id="fadd"><label class="field w"><span>What the fine is for</span><input type="text" name="name" maxlength="60" required autocomplete="off" placeholder="Smoking inside"></label><label class="field"><span>Amount ($)</span><input type="number" name="amount" min="1" max="9999" step="0.01" inputmode="decimal" required></label><button class="act" type="submit">Add fine</button></form></div>
     </details>
     <p class="secp">Press a bunk to give it to someone, make it free or take it out of use.</p>
     <div class="show" id="show" role="group" aria-label="Which bunks to show"></div>
@@ -237,6 +243,7 @@
       <h2 id="boxT"></h2><p class="secp" id="boxS"></p><p class="msg err" id="boxErr" role="alert" hidden></p>
       <label class="field" id="nameF"><span>Name of the person</span><input type="text" name="name" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
       <label class="field" id="noteF"><span>Note (optional)</span><input type="text" name="note" maxlength="200" autocomplete="off" placeholder="Paid until Friday, broken ladder"></label>
+      <ul class="ftypes" id="given"></ul>
       <div class="bar-btns" id="btns"></div>
     </form></dialog>
   </div>
@@ -251,8 +258,8 @@
   const { $, esc, ago, call, fail } = Staff;
   const byPlace = list => [...new Set(list.map(b => b.place))].map(p => [p, list.filter(b => b.place === p)]);
   const head = (p, list) => p ? '<h3>' + esc(p) + '</h3>' : list.some(b => b.place) ? '<h3>No room or house</h3>' : '';
-  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.guest ? '<span class="when">' + (b.paid_until ? 'Paid until ' + new Date(b.paid_until + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not paid') + '</span>' : '') + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
-  let list = [], show = 'all', now = null;
+  const says = b => b.state === 'free' ? '<span class="free">Free</span>' : '<span>' + (b.state === 'out' ? 'Out of use' : esc(b.name)) + '</span>' + (b.guest ? '<span class="when">' + (b.paid_until ? (b.paid_until <= Staff.today() ? 'Time is up: ' : 'Paid until ') + new Date(b.paid_until + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Not paid') + '</span>' : '') + (b.note ? '<span class="when">' + esc(b.note) + '</span>' : '');
+  let list = [], types = [], given = [], show = 'all', now = null;
   const NAMES = { all: 'All', free: 'Free', taken: 'Taken', out: 'Out of use' };
   function draw() {
     const n = s => s === 'all' ? list.length : list.filter(b => b.state === s).length, seen = list.filter(b => show === 'all' || b.state === show);
@@ -263,9 +270,25 @@
   }
   async function load() {
     const d = await call('/staff/bunks'), day = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    list = d.bunks; draw(); if (!list.length) $('addBox').open = true;
+    list = d.bunks; types = d.fines; given = d.given; draw(); drawTypes(); Staff.due($('due'), list.filter(b => b.state === 'taken')); if (!list.length) $('addBox').open = true;
     $('past').innerHTML = d.past.length ? '<table><thead><tr><th>Bunk</th><th>Name</th><th>From</th><th>Until</th></tr></thead><tbody>' + d.past.map(s => '<tr><td>' + s.number + (s.place ? ' <span class="when">' + esc(s.place) + '</span>' : '') + '</td><td>' + esc(s.name) + '</td><td>' + day(s.started) + '</td><td>' + day(s.ended) + '</td></tr>').join('') + '</tbody></table>' : '<p class="none">Nobody yet.</p>';
   }
+  const drawTypes = () => { $('ftypes').innerHTML = types.map(t => '<li><span>' + esc(t.name) + '</span><b>' + Staff.money(t.cents) + '</b><button class="act no" type="button" data-type="' + esc(t.id) + '" aria-label="Delete ' + esc(t.name) + '">Delete</button></li>').join('') || '<li><span class="when">No fines yet.</span></li>'; };
+  const drawGiven = () => { $('given').innerHTML = now.guest ? given.filter(f => f.guest === now.guest).map(f => '<li><span>Fine: ' + esc(f.what) + '<small class="when">' + new Date(f.created).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', by ' + esc(f.by_name) + '</small></span><b>' + Staff.money(f.cents) + '</b><button class="act no" type="button" data-drop="' + esc(f.id) + '" aria-label="Take away the fine ' + esc(f.what) + '">Take away</button></li>').join('') : ''; };
+  $('fadd').addEventListener('submit', async e => {
+    e.preventDefault(); const f = e.target, b = e.submitter; $('err').hidden = $('ok').hidden = true; if (b) b.disabled = true;
+    try { await call('/staff/bunks', { action: 'fineAdd', name: f.elements.name.value, amount: f.elements.amount.value }); f.reset(); await load(); } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center', behavior: 'instant' }); }
+    if (b) b.disabled = false;
+  });
+  $('ftypes').addEventListener('click', async e => {
+    const b = e.target.closest('[data-type]'); if (!b || !confirm('Delete this fine from the list? People who already got it still have to pay it.')) return; b.disabled = true;
+    try { await call('/staff/bunks', { action: 'fineRemove', id: b.dataset.type }); } catch (x) { fail(x); } await load().catch(fail);
+  });
+  $('given').addEventListener('click', async e => {
+    const b = e.target.closest('[data-drop]'); if (!b || !confirm('Take this fine away? ' + now.name + ' does not have to pay it.')) return; b.disabled = true; $('boxErr').hidden = true;
+    try { await call('/staff/bunks', { action: 'fineDrop', id: b.dataset.drop }); } catch (x) { $('boxErr').textContent = x.message; $('boxErr').hidden = false; }
+    await load().catch(() => {}); drawGiven();
+  });
   $('show').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (b) { show = b.dataset.show; draw(); $('show').querySelector('[data-show=' + show + ']').focus(); } });
   $('add').addEventListener('submit', async e => {
     e.preventDefault(); const F = e.target.elements, b = e.submitter, action = b && b.value === 'removeMany' ? 'removeMany' : 'add', from = F.from.value, to = F.to.value, place = F.place.value;
@@ -282,12 +305,13 @@
     $('boxT').textContent = 'Bunk ' + now.number + (now.place ? ', ' + now.place : ''); $('boxErr').hidden = true;
     $('boxS').textContent = s === 'free' ? 'Free' : s === 'taken' ? 'Taken since ' + new Date(now.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Out of use' + (now.note ? ': ' + now.note : '');
     F.name.value = now.name || ''; F.note.value = now.note || ''; $('nameF').hidden = $('noteF').hidden = s === 'out';
-    $('btns').innerHTML = (s === 'free' ? btn('give', 'Give this bunk') + btn('out', 'Out of use', 'alt') : s === 'taken' ? btn('save', 'Save') + btn('free', 'Make it free', 'alt') : btn('back', 'Back in use'))
+    $('btns').innerHTML = (s === 'free' ? btn('give', 'Give this bunk') + btn('out', 'Out of use', 'alt') : s === 'taken' ? btn('save', 'Save') + btn('fine', 'Fine', 'alt') + btn('free', 'Make it free', 'alt') : btn('back', 'Back in use'))
       + btn('close', 'Cancel', 'alt') + (s === 'taken' ? '' : btn('remove', 'Delete bunk', 'no'));
-    $('box').showModal(); if (s === 'free') F.name.focus();
+    drawGiven(); $('box').showModal(); if (s === 'free') F.name.focus();
   });
   async function change(b, action) {
     if (action === 'close') return $('box').close();
+    if (action === 'fine') { $('box').close(); return Staff.fineBox(now, types, said => { $('err').hidden = true; $('ok').textContent = said; $('ok').hidden = false; $('ok').scrollIntoView({ block: 'center', behavior: 'instant' }); load().catch(fail); }); }
     if (action === 'free' && !confirm('Make bunk ' + now.number + ' free? ' + now.name + ' no longer has it.')) return;
     if (action === 'remove' && !confirm('Delete bunk ' + now.number + '?')) return;
     const F = $('bunk').elements; $('boxErr').hidden = true; b.disabled = true;
