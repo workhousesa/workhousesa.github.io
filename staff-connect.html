@@ -219,6 +219,9 @@
         <form id="pairForm"><label class="field"><span>Name of the terminal</span><input type="text" name="name" required maxlength="60" autocomplete="off" value="Front desk"></label><label class="field"><span>Business location</span><select name="place" required></select></label><button class="act alt" type="submit">Get a sign-in code</button></form>
         <p class="msg ok" id="code" role="status" hidden>On the Square Terminal, sign out, choose to sign in with a device code, and type <b id="codeIs" style="font-size:1.4rem"></b><br><button class="act" type="button" id="paired" style="margin-top:10px">The terminal is signed in</button></p>
         <p class="when">This works only with a Square Terminal, the one with its own screen. With a small reader, charge in the Square app and choose “Already taken in the Square app” at check-in.</p></div>
+      <details id="appBox" hidden><summary>Small Square Reader for donations</summary><p class="secp">The small reader works inside the Square app. The page “Take a donation” opens that app on the same phone or tablet with the amount filled in.</p>
+        <ol><li>Put the <b>Square Point of Sale</b> app on that phone or tablet, log in, and connect the reader.</li><li>At <a href="https://developer.squareup.com/apps" target="_blank" rel="noopener">developer.squareup.com/apps</a>, open your application and switch to <b>Production</b>.</li><li>Open <b>Point of Sale API</b> on the left. Under Web, paste this as the Web Callback URL and save: <code id="giveBack"></code></li><li>Copy the <b>Application ID</b> and paste it here.</li></ol>
+        <form id="appForm"><label class="field"><span>Application ID</span><input type="text" name="app" maxlength="80" autocomplete="off" spellcheck="false" placeholder="sq0idp-"></label><button class="act" type="submit">Save</button></form></details>
       <details><summary>Connect Square</summary>
         <ol><li>Open <a href="https://developer.squareup.com/apps" target="_blank" rel="noopener">developer.squareup.com/apps</a> and log in with your Square account.</li><li>Make an application, for example “Work House”, and open it.</li><li>Switch from Sandbox to <b>Production</b> and copy the <b>Access token</b>.</li></ol>
         <form id="squareForm"><label class="field"><span>Production access token</span><input type="password" name="token" required maxlength="1000" autocomplete="off" spellcheck="false"></label><button class="act" type="submit">Connect Square</button></form>
@@ -267,12 +270,12 @@
       const s = d[id], box = $(id), tag = box.querySelector('.state');
       tag.textContent = !s.saved ? 'Not connected' : s.problem ? 'Problem' : 'Connected'; tag.className = 'state' + (!s.saved ? '' : s.problem ? ' bad' : ' on');
       box.querySelector('.found').innerHTML = !s.saved ? '' : (s.problem ? '<p class="msg err">' + esc(s.problem) + '</p>' : '') + (s.info ? found[id](s.info) : '') + '<p class="when">Checked ' + ago(s.checked) + '</p>';
-      box.querySelector('.bar-btns').hidden = !s.saved; box.querySelector('summary').textContent = (s.saved ? 'Use other keys for ' : 'Connect ') + NAMES[id];
-      if (!was) box.querySelector('details').open = !s.saved;
+      box.querySelector('.bar-btns').hidden = !s.saved; [...box.querySelectorAll('summary')].pop().textContent = (s.saved ? 'Use other keys for ' : 'Connect ') + NAMES[id];
+      if (!was) [...box.querySelectorAll('details')].pop().open = !s.saved;
     }
     const bv = d.brevo; $('fromForm').hidden = !(bv.saved && bv.info && bv.info.senders.length);
     if (!$('fromForm').hidden) $('fromForm').elements.sender.innerHTML = '<option value="">Choose one</option>' + bv.info.senders.map(s => '<option value="' + esc(s.email) + '"' + (s.email === bv.info.sender ? ' selected' : '') + '>' + esc((s.name ? s.name + ', ' : '') + s.email) + '</option>').join('');
-    const sq = d.square, on = sq.saved && sq.info; $('terms').hidden = !on;
+    const sq = d.square, on = sq.saved && sq.info; $('terms').hidden = $('appBox').hidden = !on; if (on && !$('appForm').contains(document.activeElement)) $('appForm').elements.app.value = sq.info.app || ''; $('giveBack').textContent = d.callback.replace('/brivo/callback', '/give/back');
     if (on) {
       $('termList').innerHTML = (sq.info.terminals || []).map(t => '<p>' + esc(t.name) + ' <button class="act no" type="button" data-term="' + esc(t.id) + '">Remove</button></p>').join('') || '<p class="none">None yet.</p>';
       const s = $('pairForm').elements.place, v = s.value; s.innerHTML = sq.info.places.filter(p => p.active).map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join(''); if (v) s.value = v;
@@ -283,7 +286,8 @@
     $('callback').textContent = d.callback; was = d;
   }
   async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center', behavior: 'instant' }); } if (b) b.disabled = false; }
-  $('squareForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { draw(await call('/staff/connect', { action: 'squareSave', token: f.elements.token.value })); f.reset(); $('square').querySelector('details').open = false; }); });
+  $('squareForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { draw(await call('/staff/connect', { action: 'squareSave', token: f.elements.token.value })); f.reset(); [...$('square').querySelectorAll('details')].pop().open = false; }); });
+  $('appForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { const d = await call('/staff/connect', { action: 'squareApp', app: f.elements.app.value.trim() }); document.activeElement.blur(); draw(d); $('appBox').open = false; }); });
   $('brevoForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { draw(await call('/staff/connect', { action: 'brevoSave', key: f.elements.key.value })); f.reset(); $('brevo').querySelector('details').open = false; }); });
   $('fromForm').addEventListener('submit', e => { e.preventDefault(); act(e.submitter, async () => draw(await call('/staff/connect', { action: 'brevoSender', sender: e.target.elements.sender.value }))); });
   $('doorsForm').elements.ends.addEventListener('change', e => { $('closeAt').hidden = !e.target.value; $('doorsForm').elements.close.required = !!e.target.value; });

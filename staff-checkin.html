@@ -241,8 +241,9 @@
     <section id="oneV" hidden>
       <a class="goback" href="#">← Back to the list</a><div class="phead"><h1 id="name"></h1><a class="act" id="again" hidden>Check in again</a></div>
       <div id="waiting"></div>
-      <div id="held"></div><div class="card desk"><dl class="facts" id="facts"></dl><div class="bar-btns" id="btns"></div>
-        <form id="moveF" hidden style="margin-top:14px"><label class="field"><span>Move to bunk</span><select name="bunk" required></select></label><button class="act" type="submit">Move</button></form></div>
+      <div id="ban"></div><div id="held"></div><div class="card desk"><dl class="facts" id="facts"></dl><div class="bar-btns" id="btns"></div>
+        <form id="moveF" hidden style="margin-top:14px"><label class="field"><span>Move to bunk</span><select name="bunk" required></select></label><button class="act" type="submit">Move</button></form>
+        <form id="banF" hidden style="margin-top:14px"><label class="field"><span>Why may this person not come back? Write only what happened</span><input type="text" name="why" required minlength="3" maxlength="200" autocomplete="off"></label><button class="act no" type="submit">Mark as do not rent</button></form></div>
       <form class="card desk" id="editF" hidden><h2>Change details</h2><div class="two" id="editD"></div><div class="bar-btns"><button class="act" type="submit">Save</button><button class="act alt" type="button" id="editX">Cancel</button></div></form>
       <form class="card desk" id="payF" hidden><h2>Take a payment</h2><p class="secp" id="payNote"></p><div data-pay></div><button class="btn wide" type="submit"></button></form>
       <div class="card desk"><h2 style="margin:0 0 6px">Payments</h2><ul class="pays" id="pays"></ul></div>
@@ -299,7 +300,7 @@
     $('due').hidden = !!$('q').value.trim(); Staff.due($('due'), D.staying.map(g => ({ ...g, guest: g.id })));
     $('nStay').textContent = D.staying.length;
     $('stay').innerHTML = box(D.staying.map(g => row(g, '<span>' + esc(bunkName(g)) + '</span>' + (g.waiting ? '<span class="late">Payment waiting</span>' : paid(g)))), $('q').value.trim() ? 'Nobody with that name or number.' : 'Nobody is checked in here yet.');
-    $('left').innerHTML = box(D.left.map(g => row(g, '<span>' + esc(phone(g.phone)) + '</span>')), 'Nobody.');
+    $('left').innerHTML = box(D.left.map(g => row(g, (g.banned ? '<span class="late">Do not rent</span>' : '') + '<span>' + esc(phone(g.phone)) + '</span>')), 'Nobody.');
   }
   const when = t => new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   const door = g => { const a = g.access; if (a.problem) return '<span class="late">Problem: ' + esc(a.problem) + '</span>'; if (!a.set) return 'Not set up yet (Connections page, Brivo)'; if (a.busy) return 'Telling Brivo…'; return a.asked === 'stop' ? '<span class="late">Stopped by staff</span>' : a.on ? (g.bunk && g.bunk.staff ? 'Opens, employee' : 'Opens until ' + when(g.paid_end)) + (a.mailed ? '. Pass sent to ' + esc(a.mailed) : '') : !a.asked ? 'No access given' : '<span class="late">Closed, no paid time</span>'; };
@@ -309,10 +310,11 @@
     const fact = (k, v) => v ? '<dt>' + k + '</dt><dd>' + v + '</dd>' : '';
     $('facts').innerHTML = (g.bunk ? fact('Bunk', esc(bunkName(g.bunk)) + ', since ' + new Date(g.bunk.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + fact('Paid', g.paid_end && !g.bunk.staff ? '<span' + (g.paid_end < Date.now() ? ' class="late">Paid time ended ' : '>Until ') + when(g.paid_end) + '</span>' : paid(g)) + fact('Door', door(g)) + fact('Fines', owed() ? '<span class="late">' + money(owed()) + ' to pay</span>' : '') : fact('Bunk', 'Checked out')) + fact('Phone', esc(phone(g.phone))) + fact('Email', esc(g.email)) + fact('Reminder', g.remind_at ? 'Last emailed ' + when(g.remind_at) : '')
       + fact('ID', esc(g.id_type) + ' <span id="idNo">' + esc(g.id_number) + '</span>') + fact('Emergency', esc([g.em_name, phone(g.em_phone)].filter(Boolean).join(', '))) + fact('Notes', esc(g.notes));
+    $('ban').innerHTML = g.banned ? '<p class="msg err">Do not rent: ' + esc(g.banned) + '<br><span class="when">' + esc(g.banned_by) + ', ' + when(g.banned_at) + '. Only a manager can take this away.</span></p>' : ''; if (g.banned) $('again').hidden = true;
     const a = g.access, first = g.bunk && !g.paid_until && !g.bunk.staff;
     $('held').innerHTML = first && !wait ? '<p class="msg err">' + esc(bunkName(g.bunk)) + ' is only held. Nothing is paid yet, so the door stays closed. Take a payment below, or press Check out to free the bunk.</p>' : '';
     const b = (a, t, c) => '<button class="act ' + c + '" type="button" data-do="' + a + '">' + t + '</button>';
-    $('btns').innerHTML = b('edit', 'Change details', 'alt') + (Staff.manager ? b('showId', 'Show ID number', 'alt') : '') + (g.bunk ? b('move', 'Move to another bunk', 'alt') + (a.set && !(a.asked === 'want') ? b('doorGive', 'Give door access', 'alt') : '') + (a.on && a.mailed ? b('doorMail', 'Send the door pass again', 'alt') : '') + (a.problem ? b('doorRetry', 'Try the door again', '') : '') + (a.set && a.asked === 'want' ? b('doorStop', 'Stop door access', 'no') : '') + b('leave', 'Check out', 'no') : Staff.manager ? b('forget', 'Delete these details', 'no') : '');
+    $('btns').innerHTML = b('edit', 'Change details', 'alt') + (Staff.manager ? b('showId', 'Show ID number', 'alt') : '') + (g.bunk ? b('move', 'Move to another bunk', 'alt') + (a.set && !(a.asked === 'want') ? b('doorGive', 'Give door access', 'alt') : '') + (a.on && a.mailed ? b('doorMail', 'Send the door pass again', 'alt') : '') + (a.problem ? b('doorRetry', 'Try the door again', '') : '') + (a.set && a.asked === 'want' ? b('doorStop', 'Stop door access', 'no') : '') + (g.banned ? '' : b('ban', 'Do not rent', 'no')) + b('leave', 'Check out', 'no') : (g.banned ? '' : b('ban', 'Do not rent', 'no')) + (Staff.manager ? b('forget', 'Delete these details', 'no') : '')) + (g.banned && Staff.manager ? b('unban', 'Take away the do not rent mark', 'alt') : '');
     $('waiting').innerHTML = wait ? '<div class="msg wait" role="status"><p style="margin:0 0 10px">' + (wait.method === 'cash' ? 'Recording the cash in Square: ' : 'Waiting for the card: ') + money(wait.cents) + (wait.method === 'cash' ? '. This changes by itself as soon as Square answers.' : '. The amount is on the Square Terminal. This changes by itself when it is paid.') + '</p><div class="bar-btns">' + b('payCheck', 'Check again', '') + (wait.method === 'cash' ? '' : b('payCancel', 'Cancel this payment', 'no')) + '</div></div>' : '';
     $('payF').hidden = !g.bunk || !!wait || (!!g.bunk.staff && !owed()); $('payNote').textContent = g.paid_until ? 'Counts on from ' + day(g.paid_until) + '.' : 'Counts from today.';
     const how = { terminal: 'card on the Square Terminal', square: 'taken in the Square app', cash: 'cash, recorded in Square' }, st = { paid: 'Paid', waiting: 'Waiting', cancelled: 'Not paid' };
@@ -328,9 +330,9 @@
     if (n !== turn) return;
     G = g; $('listV').hidden = r.v !== 'list'; $('newV').hidden = r.v !== 'new'; $('oneV').hidden = r.v !== 'one';
     if (r.v === 'list') drawList();
-    if (r.v === 'new') { newId = r.id || crypto.randomUUID(); $('newT').textContent = g ? 'Check in ' + g.name + ' again' : 'New check-in'; $('newD').innerHTML = details(g); $('newF').elements.bunk.value = ''; bunks($('newF').elements.bunk); payBox($('newF')); scanEnd(); $('scanned').innerHTML = g ? '<p class="msg ok">Known guest. The details from last time are filled in. Check that they still fit.</p>' : ''; asked = ''; }
+    if (r.v === 'new') { newId = r.id || crypto.randomUUID(); $('newF').hidden = $('scan').hidden = !!(g && g.banned); $('newT').textContent = g ? 'Check in ' + g.name + ' again' : 'New check-in'; $('newD').innerHTML = details(g); $('newF').elements.bunk.value = ''; bunks($('newF').elements.bunk); payBox($('newF')); scanEnd(); $('scanned').innerHTML = g && g.banned ? '<p class="msg err">Do not rent to ' + esc(g.name) + ': ' + esc(g.banned) + ' Only a manager can take this mark away, on <a href="#' + esc(g.id) + '">their page</a>.</p>' : g ? '<p class="msg ok">Known guest. The details from last time are filled in. Check that they still fit.</p>' : ''; asked = ''; }
     if (r.v !== 'new') scanEnd();
-    if (r.v === 'one') { $('editF').hidden = $('moveF').hidden = true; payBox($('payF')); drawOne(); }
+    if (r.v === 'one') { $('editF').hidden = $('moveF').hidden = $('banF').hidden = true; $('banF').reset(); payBox($('payF')); drawOne(); }
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   async function act(b, fn) { $('err').hidden = true; if (b) b.disabled = true; try { await fn(); } catch (x) { fail(x); $('err').scrollIntoView({ block: 'center', behavior: 'instant' }); } if (b) b.disabled = false; }
@@ -344,16 +346,19 @@
   }); });
   $('payF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { const g = await post({ action: 'pay', guest: G.id, pay: readPay(f) }); f.reset(); got(g); payBox(f); window.scrollTo({ top: 0 }); }); });
   $('editF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { got(await post({ action: 'save', guest: G.id, details: read(f), paid_until: f.elements.paid_until ? f.elements.paid_until.value : undefined })); f.hidden = true; }); });
+  $('banF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { got(await post({ action: 'ban', guest: G.id, why: f.elements.why.value })); f.reset(); f.hidden = true; window.scrollTo({ top: 0 }); }); });
   $('editX').addEventListener('click', () => { $('editF').hidden = true; });
   $('moveF').addEventListener('submit', e => { e.preventDefault(); const f = e.target; act(e.submitter, async () => { try { got(await post({ action: 'move', guest: G.id, bunk: f.elements.bunk.value })); f.hidden = true; } finally { await all(); bunks(f.elements.bunk); } }); });
   $('oneV').addEventListener('click', e => {
     const b = e.target.closest('[data-do]'); if (!b) return; const a = b.dataset.do, wait = G.payments.find(p => p.status === 'waiting');
     if (a === 'edit') { $('editD').innerHTML = details(G) + (Staff.manager && G.bunk ? '<label class="field"><span>Paid until (only you can change this)</span><input type="date" name="paid_until" value="' + esc(G.paid_until) + '"></label>' : ''); $('editF').hidden = false; $('editF').elements.name.focus(); return; }
     if (a === 'move') { bunks($('moveF').elements.bunk); $('moveF').hidden = false; $('moveF').elements.bunk.focus(); return; }
+    if (a === 'ban') { $('banF').hidden = false; $('banF').elements.why.focus(); return; }
+    if (a === 'unban' && !confirm('Let ' + G.name + ' rent again?')) return;
     if (a === 'showId') return act(b, async () => { $('idNo').textContent = (await post({ action: a, guest: G.id })).id_number; });
     if (a === 'doorStop' && !confirm('Stop door access for ' + G.name + '? Their phone no longer opens the door, also when the time is paid.')) return;
     if (a === 'leave' && !confirm('Check out ' + G.name + '? Bunk ' + G.bunk.number + ' is free right away, and the door closes for them.')) return;
-    if (a === 'forget' && !confirm('Delete the ID, phone and other details of ' + G.name + '? The payments are kept' + (owed() ? ', but the unpaid fines of ' + money(owed()) + ' are dropped' : '') + '. This cannot be undone.')) return;
+    if (a === 'forget' && !confirm('Delete the ID, phone and other details of ' + G.name + '? The payments are kept' + (owed() ? ', but the unpaid fines of ' + money(owed()) + ' are dropped' : '') + '. This cannot be undone.' + (G.banned ? ' The do not rent mark is deleted too, so this person could check in again.' : ''))) return;
     act(b, async () => { const g = await post({ action: a, guest: G.id, pay: wait && wait.id }); if (a === 'forget') location.hash = ''; else got(g); });
   });
   // ---- the ID: scanned or typed, and whether this person was here before
@@ -371,6 +376,7 @@
     if (key === asked || !((q.id_number && q.name) || q.email)) return; asked = key;
     const { known: k } = await post({ action: 'known', ...q }).catch(() => ({})); if (asked !== key || route().v !== 'new' || route().id) return;
     const was = $('scanned').querySelector('[data-known]'); if (was) was.remove(); if (!k) return;
+    if (k.banned) { $('scanned').insertAdjacentHTML('beforeend', '<div class="msg err" data-known>Do not rent to ' + esc(k.name) + ': ' + esc(k.banned) + ' <a href="#' + esc(k.id) + '">Open their page</a></div>'); $('scanned').scrollIntoView({ block: 'center' }); return; }
     $('scanned').insertAdjacentHTML('beforeend', '<div class="msg wait" data-known><p style="margin:0 0 10px">' + esc(k.name) + (k.bunk ? ' is staying here now, in bunk ' + k.bunk + '.' : ' was here before' + (k.stays ? ', ' + k.stays + (k.stays === 1 ? ' stay' : ' stays') : '') + (k.last ? ', last in ' + new Date(k.last).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '') + '.') + '</p><a class="act" href="#' + (k.bunk ? '' : 'new/') + esc(k.id) + '">' + (k.bunk ? 'Open their page' : 'Use their record') + '</a></div>');
   }
   $('newF').addEventListener('change', e => { if (['name', 'id_number', 'email'].includes(e.target.name)) lookUp(); });
